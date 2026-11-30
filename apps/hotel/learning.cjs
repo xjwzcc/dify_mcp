@@ -5,12 +5,12 @@ module.exports=function({sql,body,json,error,audit,changed,evaluate,now,classes}
  CREATE TABLE IF NOT EXISTS submissions(order_id TEXT NOT NULL,student_id TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(order_id,student_id));
  CREATE TABLE IF NOT EXISTS classroom_messages(id TEXT PRIMARY KEY,student_id TEXT NOT NULL,sender TEXT NOT NULL,name TEXT NOT NULL,content TEXT NOT NULL,time TEXT NOT NULL);`);
  const crypto=require('node:crypto');
- const templates=[['recruit','招聘岗位设计与人才甄选','根据吴山苑酒店前厅服务标准，设计前台接待岗位并完成有依据的甄选。','岗位说明书与招聘条件\n简历差距分析与结构化面试问题\n面试评价及录用理由','岗位设计30；甄选证据40；流程记录30'],['schedule','旺季排班与缺岗协调','结合入住率、请假和技能覆盖，设计有休息安排的周排班与替岗方案。','设置每日最低在岗及夜班人数\n登记请假并落实替岗\n核对夜转早、连续出勤、加班和工资','人员覆盖40；休息安排30；补偿记录30'],['performance','绩效评价与改进面谈','用事实完成KPI评价，形成可执行的改进计划。','设定KPI与权重\n记录事实与员工意见\n落实改进责任人与复盘日期','证据匹配40；面谈质量30；改进计划30'],['relations','离职交接与加班争议处理','区分离职通知、工作交接、工资结算和争议救济，完整记录办理依据。','核对申请日期与通知规则\n逐项办理资产、业务和权限交接\n核实工资、争议与离职证明','程序合理30；结算依据40；员工权益30']];
+ const templates=[['recruit','岗位体系设计与旺季招聘','根据前厅、客房、餐饮三个部门的员工、主管、经理岗位，完成岗位说明书、简历筛选和结构化面试。','9份岗位说明书与招聘条件\n3个部门岗位发布与简历筛选\n结构化面试问题、回答证据与录用理由','岗位设计30；甄选证据40；流程记录30'],['schedule','旺季排班与缺岗协调','结合入住率、请假和技能覆盖，设计有休息安排的周排班与替岗方案。','设置每日最低在岗及夜班人数\n登记请假并落实替岗\n核对夜转早、连续出勤、加班和工资','人员覆盖40；休息安排30；补偿记录30'],['performance','绩效评价与改进面谈','用事实完成KPI评价、部门校准，形成可执行的改进计划。','设定KPI与权重\n记录事实与员工意见\n完成校准并落实改进责任人与复盘日期','证据匹配40；面谈质量30；改进计划30'],['relations','员工关系综合处置','区分离职通知、工作交接、工资结算和争议救济，完整记录合同、调岗、违纪与申诉程序。','核对合同续签与终止依据\n办理调岗协商与薪酬保护\n记录违纪听证与申诉调查\n核实工资、争议与离职证明','程序合理30；结算依据40；员工权益30'],['payroll','月度工资复核','根据考勤、加班、夜班、绩效系数、社保公积金和个税，逐人复核工资。','核对出勤与加班审批\n按政策计算应发与扣项\n记录差异说明与复核结论','数据核对40；计算准确40；说明质量20'],['training','岗位—职级培训矩阵','为三个部门、三个职级配置差异化培训并落实到课程报名。','分析岗位任务与能力差距\n配置员工、主管、经理培训\n完成课程报名与效果评估','矩阵匹配40；课程落地30；评估记录30']];
  templates.forEach((x,i)=>{const id='WO'+(i+1);sql.prepare('INSERT OR IGNORE INTO workorders VALUES(?,?)').run(id,JSON.stringify({id,module:x[0],title:x[1],objective:x[2],steps:x[3],rubric:x[4],maxScore:100,due:'',target:'all',requireCompletion:false,status:'已发布',createdAt:now(),updatedAt:now()}));});
  const isTeacher=u=>{if(u.role!=='teacher')throw error(403,'仅教师可执行');};
  const read=id=>{const row=sql.prepare('SELECT record FROM workorders WHERE id=?').get(id);if(!row)throw error(404,'工单不存在');return JSON.parse(row.record);};
  const visible=(o,u)=>u.role==='teacher'||o.target==='all'||o.target==='class:'+u.class_id||o.target.split(',').includes(u.id);
- const linked={recruit:'task1',schedule:'task2',performance:'task3',relations:'task4'};
+ const linked={recruit:'task1',schedule:'task2',performance:'task3',relations:'task4',payroll:'task5',training:'task6'};
  return async function(req,res,route,u){
   if(route==='/api/workorders'&&req.method==='GET'){
    const orders=sql.prepare('SELECT record FROM workorders ORDER BY rowid DESC').all().map(r=>JSON.parse(r.record)).filter(o=>u.role==='teacher'||o.status!=='草稿'&&visible(o,u));

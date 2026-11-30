@@ -47,7 +47,13 @@ async function login(id,name,password='student123'){return call('/api/login',{me
  assert.equal((await call('/api/classroom/messages',{cookie:ca,method:'POST',data:{studentId:'T1001',content:'老师，岗位经验不足时如何设计补充测评问题？'}})).status,200);
  assert.equal((await call('/api/classroom/messages',{cookie:teacher,method:'POST',data:{studentId:'T1001',content:'可采用情景模拟和操作测试，先明确评分标准。'}})).status,200);
  assert.equal((await call('/api/classroom/messages',{cookie:cb})).body.messages.length,0);assert.equal((await call('/api/classroom/messages',{cookie:ca})).body.messages.length,2);
- const state=read.body.student.state;state.jobs[0].published=true;state.candidates.filter(c=>c.job==='J0').forEach(c=>{c.score=80;if(c.skill>=75&&c.exp>=1){c.stage='已录用';c.date='2026-10-22T10:00';}});
+ const state=read.body.student.state;
+ // 完成9个岗位设计、3部门发布、12份筛选、3场结构化面试、3部门合格录用，供服务器端评分。
+ for(const j of state.jobs){j.duties='负责岗位职责范围内的服务、记录、交接与异常上报，确保符合酒店服务标准。';j.qualifications='相关专业学习经历或同等岗位经验，完成规定培训并取得必要证书。';j.skills='岗位操作、服务沟通、安全意识';j.salary='4300—6500元/月';j.questions='请说明一次服务异常的处理步骤？\n如何核对交接记录？\n遇到权限外事项如何升级？';j.designedAt='2026-10-20T10:00:00.000Z';}
+ for(const id of ['J-FD-E','J-HK-E','J-RS-E']){const j=state.jobs.find(x=>x.id===id);j.published=true;}
+ const hires=['C-FD-E-01','C-HK-E-01','C-RS-E-01'],screened=['C-FD-E-02','C-HK-E-02','C-RS-E-02','C-FD-S-02','C-HK-S-02','C-RS-S-02','C-FD-M-02','C-HK-M-02','C-RS-M-02','C-FD-E-03','C-HK-E-03','C-RS-E-03'];
+ for(const id of hires){const c=state.candidates.find(x=>x.id===id);Object.assign(c,{score:85,stage:'已录用',date:'2026-10-22T10:00',note:'教育经历、岗位经验和服务案例与岗位要求基本匹配，安排结构化面试核实差距。',interviewRecords:[{question:'请说明一次服务异常的处理步骤？',answer:'先安抚客人并核实事实，按权限处理，记录并升级主管，最后回访确认。',score:85},{question:'如何核对交接记录？',answer:'逐项核对房态、账务、钥匙和待办事项，双方签字确认并留痕。',score:82},{question:'遇到权限外事项如何升级？',answer:'说明边界，立即联系当班主管，记录时间和处理结果，不擅自承诺。',score:88}]});}
+ for(const id of screened){const c=state.candidates.find(x=>x.id===id);Object.assign(c,{score:72,stage:'筛选通过',note:'具备基础服务经历，但岗位关键能力仍需面试追问，先列入候选池。'});}
  put=await call('/api/state',{cookie:ca,method:'PUT',data:{studentId:'T1001',version:2,state,logs:[{id:'op1',action:'调整工资',detail:'不应重复记录'}]}});assert.equal(put.status,200);
  const grade=await call('/api/tasks/submit',{cookie:ca,method:'POST',data:{studentId:'T1001',version:3,id:'task1'}});assert.equal(grade.status,200);assert.equal(grade.body.student.state.taskResults.task1.score,100);
  const latest=await call('/api/teacher/student?id=T1001',{cookie:teacher});assert.equal(latest.status,200);assert.equal(latest.body.logs.filter(l=>l.action==='调整工资').length,1);
@@ -57,7 +63,7 @@ async function login(id,name,password='student123'){return call('/api/login',{me
  assert.equal((await call('/api/teacher',{cookie:teacher})).body.students.length,2);
  assert.equal(restored.body.student.state.schedulePolicies['2026-10-19_前厅部'].night,3);
  assert.equal(restored.body.student.state.exitCases.E0011.application.noticeDays,30);
- assert.equal(restored.body.student.state.jobs[0].duties,s.jobs[0].duties);
+ assert.equal(restored.body.student.state.jobs[0].duties,state.jobs[0].duties);
  assert.equal((await call('/api/classroom/messages',{cookie:ca})).body.messages.length,2);
  assert.equal((await call('/api/workorders',{cookie:ca})).body.submissions.find(s=>s.orderId===orderId).score,92);
  assert.equal((await call('/api/state',{cookie:cb,method:'PUT',data:{studentId:'T1001',version:1,state}})).status,409);

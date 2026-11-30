@@ -7,7 +7,7 @@ function enhancePhoneView(){
  if(!document.querySelector('.phone-brand')){const brand=document.createElement('div');brand.className='phone-brand';brand.textContent='苏州旅游职业学院 · 吴山苑酒店';document.querySelector('header')?.prepend(brand);}
  if(!document.querySelector('.phone-nav')){
   const bar=document.createElement('div');bar.className='phone-nav';bar.setAttribute('role','navigation');bar.setAttribute('aria-label','手机快捷导航');
-  for(const [id,icon,label] of [['dashboard','◈','看板'],['workorders','▤','工单'],['tasks','⚑','任务'],['menu','☰','全部模块']]){const b=document.createElement('button');b.type='button';b.dataset.mobilePage=id;b.innerHTML=`<span aria-hidden="true">${icon}</span>${label}`;b.onclick=()=>{if(id==='menu')document.body.classList.toggle('menu');else go(id);};bar.append(b);}
+  for(const [id,icon,label] of [['dashboard','◈','看板'],['tasks','⚑','情景任务'],['menu','☰','全部模块']]){const b=document.createElement('button');b.type='button';b.dataset.mobilePage=id;b.innerHTML=`<span aria-hidden="true">${icon}</span>${label}`;b.onclick=()=>{if(id==='menu')document.body.classList.toggle('menu');else go(id);};bar.append(b);}
   document.querySelector('#app').append(bar);
   const shade=document.createElement('button');shade.type='button';shade.className='phone-shade';shade.setAttribute('aria-label','关闭模块菜单');shade.onclick=()=>document.body.classList.remove('menu');document.querySelector('#app').append(shade);
  }
@@ -31,3 +31,4 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classL
 const sharedInit=init;
 init=async function(){const role=new URLSearchParams(location.search).get('role');if(!['teacher','student'].includes(role))return sharedInit();try{const r=await api('/hotel/api/session');if(Boolean(r.session.teacher)!==(role==='teacher')){renderLogin();return;}await enter(r);}catch(e){renderLogin();if(e.status!==401)toast(e.message);}};
 init();
+

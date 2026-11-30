@@ -44,7 +44,7 @@ renderPage=function(){
  else{
   const c=currentAccess();$('#content').insertAdjacentHTML('afterbegin',`<div class="notice">${esc(c?.name||'')} · 当前阶段：<b>${esc(c?.stage||'综合实训')}</b>　业务${c?.write?'可操作':'只读'} / 提交${c?.submit?'开放':'暂停'} / 评分${c?.score?'开放':'暂停'}</div>`);
   if(classModules[page]&&!stageAllowed('write',page))$('#content').querySelectorAll('button,input[onchange],select[onchange],textarea').forEach(el=>{if(!/详情|分析|导出|备份/.test(el.textContent))el.disabled=true;});
-  $('#content').querySelectorAll('[onclick^="submitTask"]').forEach(el=>{const id=el.getAttribute('onclick').match(/task[1-4]/)?.[0],m={task1:'recruit',task2:'schedule',task3:'performance',task4:'relations'}[id];if(!stageAllowed('score',m))el.disabled=true;});
+  $('#content').querySelectorAll('[onclick^="submitTask"]').forEach(el=>{const id=el.getAttribute('onclick').match(/task[1-6]/)?.[0],m={task1:'recruit',task2:'schedule',task3:'performance',task4:'relations',task5:'payroll',task6:'training'}[id];if(!stageAllowed('score',m))el.disabled=true;});
   $('#content').querySelectorAll('[onclick^="submitWorkorder"]').forEach(el=>{const o=learning.orders.find(o=>el.getAttribute('onclick').includes(o.id));if(!stageAllowed('submit',o?.module))el.disabled=true;});
  }
 };
@@ -77,3 +77,4 @@ editWorkorder=function(id){chatEditWorkorder(id);if(id)publishTeacherChatContext
 const chatReviewWorkorder=reviewWorkorder;
 reviewWorkorder=function(orderId,studentId){chatReviewWorkorder(orderId,studentId);publishTeacherChatContext({workorder_id:orderId,student_id:studentId});};
 document.addEventListener('close',e=>{if(e.target.id==='modal')publishTeacherChatContext();},true);
+

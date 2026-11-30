@@ -3,7 +3,7 @@ const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('no
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'hotel-classes-')),port=18789;
 let child;
 async function call(route,cookie,method='GET',data){const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(data?{body:JSON.stringify(data)}:{})});return{status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
-async function start(){child=spawn(process.execPath,[path.join(__dirname,'server.cjs')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DATA_DIR:temp},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('启动超时')),10000);child.stdout.on('data',d=>{if(d.toString().includes('ready')){clearTimeout(timer);resolve();}});child.once('exit',reject);});}
+async function start(){child=spawn(process.execPath,[path.join(__dirname,'server.cjs')],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DATA_DIR:temp,TEACHER_PASSWORD:'Hotel2026!',CLASS_CODE:'HR2026'},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('启动超时')),10000);child.stdout.on('data',d=>{if(d.toString().includes('ready')){clearTimeout(timer);resolve();}});child.once('exit',reject);});}
 async function stop(){if(child?.exitCode===null)await new Promise(resolve=>{child.once('exit',resolve);child.kill();});}
 (async()=>{try{
  await start();const teacher=(await call('/api/login',null,'POST',{role:'teacher',password:'Hotel2026!'})).cookie;
