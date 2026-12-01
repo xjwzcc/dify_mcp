@@ -1,6 +1,7 @@
 'use strict';
 // 联网适配层：服务端为主存档；浏览器仅保留尚未提交的个人操作副本。
 const legacy={render,modal,exportReport,tasks};
+const demoMode=/\/hotel\/demo\/?$/.test(location.pathname);
 const net={version:0,ack:'',pending:[],sending:null,saveTimer:null,retryTimer:null,conflict:false,status:'正在连接服务器',teacherRows:[],teacherLogs:[],lastSync:'',stopRefresh:null};
 const cacheKey=id=>'lanting_online_pending_v2_'+id;
 // 使用页面内确认框，适配课堂投影、嵌入浏览器和移动端，避免原生弹窗阻塞操作。
@@ -22,7 +23,7 @@ async function flush(){
    while(session&&!session.teacher&&(JSON.stringify(state())!==net.ack||net.pending.length)){
      const snapshot=JSON.parse(JSON.stringify(state())),logs=net.pending.slice(0,500),sentIds=new Set(logs.map(l=>l.id));
      syncStatus('正在保存到服务器…');
-     const r=await api('/hotel/api/state',{method:'PUT',body:JSON.stringify({studentId:session.id,version:net.version,state:snapshot,logs})});
+     const r=await api(session.demo?'/hotel/api/teacher/demo/state':'/hotel/api/state',{method:'PUT',body:JSON.stringify({studentId:session.id,version:net.version,state:snapshot,logs})});
      net.version=r.version;snapshot.taskResults=r.taskResults;state().taskResults=r.taskResults;net.ack=JSON.stringify(snapshot);net.pending=net.pending.filter(l=>!sentIds.has(l.id));net.lastSync=r.updated;pendingCopy();
    }
    syncStatus('已保存到服务器 · '+new Date(net.lastSync).toLocaleTimeString('zh-CN'));
@@ -32,7 +33,7 @@ async function flush(){
 function applySnapshot(r){if(session&&session.id!==r.session.id){net.conflict=true;throw new Error('此浏览器已切换账号，请先备份本页并重新打开网址登录；已阻止跨账号覆盖');}session=r.session;db={version:2,students:{},logs:[],assignments:r.assignments,reports:{}};if(r.student){db.students[session.id]=r.student;net.version=r.student.version;net.ack=JSON.stringify(r.student.state);net.lastSync=r.student.updated;}net.pending=[];net.conflict=false;}
 async function enter(r){
  if(window.teachingAuth&&!window.teachingAuth.acceptsRole(r.session.teacher?'teacher':'student'))return;
- applySnapshot(r);if(!session.teacher){
+ applySnapshot(r);if(!session.teacher&&!session.demo){
    let cached;try{cached=JSON.parse(localStorage.getItem(cacheKey(session.id))||'null');}catch{}
    if(cached&&cached.state){if(cached.version===net.version){db.students[session.id].state=cached.state;net.pending=Array.isArray(cached.logs)?cached.logs:[];}else if(JSON.stringify(cached.state)===net.ack){localStorage.removeItem(cacheKey(session.id));}else{db.students[session.id].state=cached.state;net.pending=cached.logs||[];net.conflict=true;}}
  }
@@ -51,12 +52,17 @@ renderLogin=function(){
 };
 render=function(){
  legacy.render();
- const accountCenter=window.teachingAuth?(session.teacher?'/teacher/?next=admin':'/student/'):'/accounts/';
- const header=$('header .row');if(header)header.insertAdjacentHTML('beforeend',`<a href="${accountCenter}">账号中心</a><span id="syncStatus" class="badge"></span>`);
- syncStatus(session.teacher?'最近同步 · 数据来自服务器':net.status);
- $('#logoutBtn').onclick=async()=>{if(!await askConfirm('退出当前账号？系统会先把待保存操作提交到服务器。'))return;try{await flush();if(window.teachingAuth)await window.teachingAuth.logout();else await api('/hotel/api/logout',{method:'POST',body:'{}'});renderLogin();}catch(e){toast('退出未完成：'+e.message);}};
- if(!session.teacher){const area=$('header>div:last-child');area.insertAdjacentHTML('beforeend','<button class="small secondary" id="syncProblemBtn">处理保存问题</button>');$('#syncProblemBtn').onclick=showSyncProblem;}
- const foot=$('.navfoot');if(foot)foot.innerHTML='联网教学实训<br>300 ROOMS / FULL SERVICE<br><br>业务日期 '+TODAY+'<br>服务器存档 · 个人独立酒店';
+ const accountCenter=session.demo?'/hotel/teacher':window.teachingAuth?(session.teacher?'/teacher/?next=admin':'/student/'):'/accounts/';
+ const header=$('header .row');if(header)header.insertAdjacentHTML('beforeend',`${session.demo?'':'<a href="'+accountCenter+'">账号中心</a>'}<span id="syncStatus" class="badge"></span>`);
+ syncStatus(session.demo?'教师演练 · 独立存档 · 自动保存':session.teacher?'最近同步 · 数据来自服务器':net.status);
+ $('#logoutBtn').onclick=async()=>{
+   if(session.demo){location.href='/hotel/teacher';return;}
+   if(!await askConfirm('退出当前账号？系统会先把待保存操作提交到服务器。'))return;
+   try{await flush();if(window.teachingAuth)await window.teachingAuth.logout();else await api('/hotel/api/logout',{method:'POST',body:'{}'});renderLogin();}catch(e){toast('退出未完成：'+e.message);}
+ };
+ if(session.demo){const reset=$('#demoResetBtn');if(reset)reset.onclick=()=>window.teacherDemoReset?teacherDemoReset():location.reload();}
+ else if(!session.teacher){const area=$('header>div:last-child');area.insertAdjacentHTML('beforeend','<button class="small secondary" id="syncProblemBtn">处理保存问题</button>');$('#syncProblemBtn').onclick=showSyncProblem;}
+ const foot=$('.navfoot');if(foot)foot.innerHTML=session.demo?'教师演练台<br>独立存档 · 不触碰学生数据<br><br>业务日期 '+TODAY+'<br>自动保存 · 可一键重置': '联网教学实训<br>300 ROOMS / FULL SERVICE<br><br>业务日期 '+TODAY+'<br>服务器存档 · 个人独立酒店';
 };
 // 异步表单等待真实保存结果；业务表单仍复用原模块，失败操作留在待上传队列。
 modal=function(title,body,submit,label='保存'){
@@ -64,11 +70,11 @@ modal=function(title,body,submit,label='保存'){
  if(submit){const form=$('#modalform');form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]');b.disabled=true;try{const result=await submit(Object.fromEntries(new FormData(form)));if(result!==false){await flush();$('#modal').close();}}catch(err){toast(err.message);save();}finally{if(b.isConnected)b.disabled=false;}};}
 };
 function showSyncProblem(){modal('保存状态与恢复',`<p>${esc(net.status)}</p><p>当前存档版本：${net.version}。已确认保存的内容保存在服务器；待上传内容另有本机副本。</p><div class="row"><button type="button" onclick="flush().then(()=>toast('已保存')).catch(e=>toast(e.message))">重试保存</button><button type="button" class="secondary" onclick="exportFullBackup()">下载个人完整备份</button><button type="button" class="danger" onclick="useServerCopy()">保留服务器版本</button></div><p class="muted smalltext" style="margin-top:16px">版本冲突常见于同一学号在多个页面同时修改。先下载本机备份，再选择服务器版本，可避免覆盖已保存记录。</p>`);}
-async function useServerCopy(){if(!await askConfirm('用服务器已保存版本替换本页待上传操作？建议先下载个人完整备份。'))return;try{const r=await api('/hotel/api/session');localStorage.removeItem(cacheKey(session.id));applySnapshot(r);$('#modal').close();render();syncStatus('已恢复服务器存档');}catch(e){toast(e.message);}}
+async function useServerCopy(){if(!await askConfirm('用服务器已保存版本替换本页待上传操作？建议先下载个人完整备份。'))return;try{const r=await api(session.demo?'/hotel/api/teacher/demo/session':'/hotel/api/session');localStorage.removeItem(cacheKey(session.id));applySnapshot(r);$('#modal').close();render();syncStatus('已恢复服务器存档');}catch(e){toast(e.message);}}
 function exportFullBackup(){download('酒店实训_完整备份_'+session.id+'.json',JSON.stringify({format:'lanting-full-v2',id:session.id,name:session.name,state:state(),version:net.version,logs:db.logs},null,2));}
 exportReport=async function(){try{await flush();legacy.exportReport();}catch(e){toast(e.message);}};
-tasks=function(){legacy.tasks();const btn=$('#content .titleline .row');if(btn)btn.innerHTML=`<span class="badge">积分 ${totalScore(state())} / 400 · 服务器计分</span><button class="secondary" onclick="document.getElementById('migrateFile').click()">导入旧版完整存档</button><button class="secondary" onclick="exportFullBackup()">个人完整备份</button>`;const old=$('#assignmentFile');if(old)old.remove();$('#content').insertAdjacentHTML('beforeend','<input id="migrateFile" type="file" accept=".json" hidden onchange="migrateFile(this)">');};
-submitTask=async function(id){const t=taskDefs().find(t=>t.id===id);if(state().taskResults[id])return showScore(t,state().taskResults[id]);const p=taskProgress(id);if(!p.checks.every(Boolean))return modal('任务尚未完成','<ul>'+t.steps.filter((x,i)=>!p.checks[i]).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>');if(!await askConfirm('提交并按服务器已保存的业务记录评分？首次成绩锁定。'))return;try{await flush();const r=await api('/hotel/api/tasks/submit',{method:'POST',body:JSON.stringify({studentId:session.id,id,version:net.version})});applySnapshot(r);tasks();showScore(t,state().taskResults[id]);syncStatus('成绩已保存，教师端同步更新');}catch(e){toast(e.message);}};
+tasks=function(){legacy.tasks();const btn=$('#content .titleline .row');if(!btn)return;if(session.demo){btn.innerHTML='<span class="badge">教师演练 · 独立存档</span><button class="secondary" onclick="teacherDemoReset()">一键重置演练</button>';}else{btn.innerHTML=`<span class="badge">积分 ${totalScore(state())} / 400 · 服务器计分</span><button class="secondary" onclick="document.getElementById('migrateFile').click()">导入旧版完整存档</button><button class="secondary" onclick="exportFullBackup()">个人完整备份</button>`;const old=$('#assignmentFile');if(old)old.remove();$('#content').insertAdjacentHTML('beforeend','<input id="migrateFile" type="file" accept=".json" hidden onchange="migrateFile(this)">');}};
+submitTask=async function(id){const t=taskDefs().find(t=>t.id===id);if(state().taskResults[id])return showScore(t,state().taskResults[id]);const p=taskProgress(id);if(!p.checks.every(Boolean))return modal('任务尚未完成','<ul>'+t.steps.filter((x,i)=>!p.checks[i]).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>');if(!await askConfirm(session.demo?'提交并按当前演练存档评分？': '提交并按服务器已保存的业务记录评分？首次成绩锁定。'))return;try{await flush();const r=await api(session.demo?'/hotel/api/teacher/demo/submit':'/hotel/api/tasks/submit',{method:'POST',body:JSON.stringify({studentId:session.id,id,version:net.version})});applySnapshot(r);tasks();showScore(t,state().taskResults[id]);syncStatus(session.demo?'演练成绩已保存':'成绩已保存，教师端同步更新');}catch(e){toast(e.message);}};
 async function migrateFile(input){const file=input.files[0];if(!file)return;try{if(file.size>4*1024*1024)throw Error('文件不能超过4MB');const b=JSON.parse(await file.text());if(!b.state)throw Error('此文件仅含成绩，无法恢复全部状态。请在旧版入口导出“完整存档”。');if(!await askConfirm('将旧版完整存档迁移到当前账号？仅允许尚未开始操作的新账号，成绩由服务器重新判定。'))return;const r=await api('/hotel/api/migrate',{method:'POST',body:JSON.stringify(b)});applySnapshot(r);render();toast('旧档已迁入服务器');}catch(e){toast(e.message);}}
 ranking=function(){return net.teacherRows.map(r=>({...r,score:Object.values(r.results).reduce((a,x)=>a+x.score,0),source:'服务器',logs:[]})).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));};
 teacher=function(){
@@ -92,19 +98,25 @@ async function refreshOnline(){
  await flush();
  if(!session||session.teacher)return;
  const identity=session.id;
- const r=await api('/hotel/api/session');
+ const r=await api(session.demo?'/hotel/api/teacher/demo/session':'/hotel/api/session');
  // A user may edit or switch accounts while this read is in flight.
  if(!window.TeachingIdleSync.active()||!session||session.id!==identity||net.sending||net.conflict||net.pending.length||JSON.stringify(state())!==net.ack)return;
  db.assignments=r.assignments;
  if(r.student.version>net.version){if($('#modal').open)return;applySnapshot(r);}
- if(window.refreshLearning)await refreshLearning();
+ if(!session.demo&&window.refreshLearning)await refreshLearning();
  if(!$('#modal').open)renderPage();
- syncStatus('已同步最新进度');
+ syncStatus(session.demo?'演练进度已同步':'已同步最新进度');
 }
 window.addEventListener('online',()=>{if(window.TeachingIdleSync.active())flush().catch(()=>{});});
 window.addEventListener('pagehide',()=>{pendingCopy();clearTimeout(net.retryTimer);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pendingCopy();clearTimeout(net.retryTimer);}});
 window.addEventListener('beforeunload',e=>{if(session&&!session.teacher&&(JSON.stringify(state())!==net.ack||net.pending.length)){pendingCopy();e.preventDefault();e.returnValue='还有待上传操作';}});
-init=async function(){try{const r=await api('/hotel/api/session');await enter(r);}catch(e){renderLogin();if(e.status!==401)toast(e.message);}};
+init=async function(){
+ try{const r=await api(demoMode?'/hotel/api/teacher/demo/session':'/hotel/api/session');await enter(r);}
+ catch(e){
+  if(demoMode){$('#app').innerHTML=`<div class="login"><section class="loginbox"><h2>教师演练台需要教师身份</h2><p>${esc(e.message)}</p><p class="muted">请从“课堂总览 → 教学展示与演练”打开，或先登录教师端。</p><a href="/hotel/teacher">返回教师端</a></section></div>`;return;}
+  renderLogin();if(e.status!==401)toast(e.message);
+ }
+};
 // 由teaching.js完成教学扩展后初始化。
 

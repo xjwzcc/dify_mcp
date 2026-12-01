@@ -10,6 +10,16 @@ async function login(id,name,password='student123'){return call('/api/login',{me
  await start();assert.equal((await call('/api/teacher')).status,401);
  const t=await call('/api/login',{method:'POST',data:{role:'teacher',password:'Hotel2026!'}});assert.equal(t.status,200);const teacher=t.cookie;
  const a=await login('T1001','测试甲'),b=await login('T1002','测试乙');assert.equal(a.status,200);assert.equal(b.status,200);const ca=a.cookie,cb=b.cookie;
+ // 教师课堂演练独立存档：保存、版本控制、学生数据隔离、重置。
+ const demo=await call('/api/teacher/demo/session',{cookie:teacher});assert.equal(demo.status,200);assert.equal(demo.body.session.demo,true);assert.equal(demo.body.session.teacher,false);const demoId=demo.body.session.id,demoState=demo.body.student.state;assert(demoId.startsWith('__demo_'));assert.equal(demoState.employees.length,250);
+ demoState.employees[0].base=4999;
+ const demoPut=await call('/api/teacher/demo/state',{cookie:teacher,method:'PUT',data:{studentId:demoId,version:1,state:demoState,logs:[{id:'demo1',action:'演练调整工资',detail:'4999'}]}});assert.equal(demoPut.status,200);assert.equal(demoPut.body.version,2);
+ assert.equal((await call('/api/session',{cookie:ca})).body.student.state.employees[0].base,4300);
+ assert.equal((await call('/api/teacher/demo/session',{cookie:ca})).status,403);
+ assert.equal((await call('/api/teacher/demo/state',{cookie:teacher,method:'PUT',data:{studentId:demoId,version:1,state:demoState}})).status,409);
+ assert.equal((await call('/api/teacher/demo/submit',{cookie:teacher,method:'POST',data:{studentId:demoId,id:'task1',version:2}})).status,400);
+ assert(!(await call('/api/teacher',{cookie:teacher})).body.students.some(s=>s.id===demoId));
+ assert(!(await call('/api/teacher',{cookie:teacher})).body.logs.some(l=>l.student===demoId));
  assert.equal((await login('T1001','测试甲','wrongpw')).status,401);
  assert.equal((await call('/api/teacher',{cookie:ca})).status,403);
  assert.equal(a.body.student.state.employees.length,250);
@@ -61,6 +71,10 @@ async function login(id,name,password='student123'){return call('/api/login',{me
  const studentLogin=await login('T1001','测试甲');assert.equal(studentLogin.body.student.state.employees[0].base,5123);
  await stop();await start();const restored=await call('/api/session',{cookie:ca});assert.equal(restored.status,200);assert.equal(restored.body.student.state.employees[0].base,5123);assert.equal(restored.body.student.state.taskResults.task1.score,100);
  assert.equal((await call('/api/teacher',{cookie:teacher})).body.students.length,2);
+ const demoRestart=await call('/api/teacher/demo/session',{cookie:teacher});assert.equal(demoRestart.body.student.state.employees[0].base,4999);assert.equal(demoRestart.body.student.version,2);
+ assert(!(await call('/api/teacher',{cookie:teacher})).body.logs.some(l=>l.student===demoId));
+ assert.equal((await call('/api/teacher/demo/reset',{cookie:teacher,method:'POST',data:{}})).status,200);
+ const demoReset=await call('/api/teacher/demo/session',{cookie:teacher});assert.equal(demoReset.body.student.state.employees[0].base,4300);assert.equal(demoReset.body.student.version,3);
  assert.equal(restored.body.student.state.schedulePolicies['2026-10-19_前厅部'].night,3);
  assert.equal(restored.body.student.state.exitCases.E0011.application.noticeDays,30);
  assert.equal(restored.body.student.state.jobs[0].duties,state.jobs[0].duties);
@@ -74,5 +88,5 @@ async function login(id,name,password='student123'){return call('/api/login',{me
  const migrant=await login('T1003','旧档学生');const old=grade.body.student.state;
  const migrated=await call('/api/migrate',{cookie:migrant.cookie,method:'POST',data:{id:'T1003',name:'旧档学生',state:old}});assert.equal(migrated.status,200);assert.equal(migrated.body.student.state.taskResults.task1.score,100);
  assert.equal((await call('/api/migrate',{cookie:migrant.cookie,method:'POST',data:{id:'T1003',name:'旧档学生',state:old}})).status,409);
- console.log('PASS: SQLite writes, student isolation, auth, server-side grading, teacher visibility, SSE disabled, assignments, stale-write protection, log idempotency, database backup, session/state/grade persistence across restart, password reset.');
+ console.log('PASS: SQLite writes, student isolation, auth, server-side grading, teacher visibility, teacher demo archive isolation/autosave/reset, SSE disabled, assignments, stale-write protection, log idempotency, database backup, session/state/grade persistence across restart, password reset.');
  }finally{await stop();fs.rmSync(temp,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

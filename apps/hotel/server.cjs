@@ -19,6 +19,7 @@ sql.exec(`PRAGMA journal_mode=${process.env.SQLITE_JOURNAL_MODE==='DELETE'?'DELE
  CREATE TABLE IF NOT EXISTS logs(seq INTEGER PRIMARY KEY AUTOINCREMENT,op_id TEXT UNIQUE,user_id TEXT NOT NULL,name TEXT NOT NULL,time TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS assignments(id TEXT PRIMARY KEY,title TEXT NOT NULL,date TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,version INTEGER NOT NULL,state TEXT NOT NULL,time TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS teacher_demo(teacher_id TEXT PRIMARY KEY,state TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value INTEGER NOT NULL);INSERT OR IGNORE INTO metadata VALUES('revision',0);`);
 const now=()=>new Date().toISOString(), hash=p=>{const salt=crypto.randomBytes(16).toString('hex');return salt+':'+crypto.scryptSync(p,salt,64).toString('hex');};
 function checkPassword(p,h){try{const [salt,digest]=h.split(':');return crypto.timingSafeEqual(crypto.scryptSync(p,salt,64),Buffer.from(digest,'hex'));}catch{return false;}}
@@ -54,6 +55,21 @@ function auth(req){const cookie=String(req.headers.cookie||'').split(';').map(s=
 const classes=require('./classes.cjs')({sql,body,json,error,audit,changed,config});
 function snapshot(user){const u=sql.prepare('SELECT * FROM users WHERE id=?').get(user.id);if(u.role==='student'&&u.state){const s=JSON.parse(u.state);if(upgrade(s)){const version=u.version+1,updated=now();sql.prepare('UPDATE users SET state=?,version=?,updated=? WHERE id=?').run(JSON.stringify(s),version,updated,u.id);u.state=JSON.stringify(s);u.version=version;u.updated=updated;}}return{session:{id:u.id,name:u.name,teacher:u.role==='teacher',classId:u.class_id,access:classes.access(u)},student:u.role==='student'?{id:u.id,name:u.name,state:JSON.parse(u.state),version:u.version,updated:u.updated}:null,assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all()};}
 function requireTeacher(u){if(u.role!=='teacher')throw error(403,'仅教师可执行此操作');}
+// 教师课堂演练使用独立存档：与任何学生 users 记录完全隔离，也不进入班级统计与学生名单。
+const DEMO_PREFIX='__demo_';
+const demoId=u=>DEMO_PREFIX+crypto.createHash('sha256').update(String(u.id)).digest('hex').slice(0,24);
+function demoAccess(){return{entry:true,write:true,submit:true,score:true,stage:'教师演练',name:'教师演练',modules:['employees','recruit','schedule','payroll','performance','training','relations']};}
+function demoRow(u){
+ let r=sql.prepare('SELECT * FROM teacher_demo WHERE teacher_id=?').get(u.id);
+ if(!r){const initial=JSON.stringify(seed());sql.prepare('INSERT INTO teacher_demo(teacher_id,state,version,updated) VALUES(?,?,?,?)').run(u.id,initial,1,now());r=sql.prepare('SELECT * FROM teacher_demo WHERE teacher_id=?').get(u.id);}
+ const s=JSON.parse(r.state);
+ if(upgrade(s)){const version=r.version+1,updated=now();sql.prepare('UPDATE teacher_demo SET state=?,version=?,updated=? WHERE teacher_id=?').run(JSON.stringify(s),version,updated,u.id);r.state=JSON.stringify(s);r.version=version;r.updated=updated;}
+ return r;
+}
+function demoSnapshot(u){
+ const r=demoRow(u),s=JSON.parse(r.state),id=demoId(u);
+ return{session:{id,name:u.name+' · 教学演练',teacher:false,demo:true,classId:'__demo',access:demoAccess()},student:{id,name:'教学演练',state:s,version:r.version,updated:r.updated},assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all()};
+}
 function cookie(value,secure=false){return 'hotel_session='+value+'; HttpOnly; SameSite=Strict; Path=/hotel/; Max-Age=2592000'+(secure?'; Secure':'');}
 const learningRoute=require('./learning.cjs')({sql,body,json,error,audit,changed,evaluate,now,classes});
 const accountBridge=require('../../storage/account-bridge.cjs')({
@@ -66,7 +82,7 @@ const accountBridge=require('../../storage/account-bridge.cjs')({
 });
 const agentBridge=require('../../agent/course-adapter.cjs')({db:sql,course:'hotel',evaluate});
 const server=http.createServer(storage.wrap(async(req,res)=>{
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','SAMEORIGIN');
  try{
  const url=new URL(req.url,'http://localhost'),route=url.pathname.replace(/^\/hotel(?=\/|$)/,'')||'/';
  if(!route.startsWith('/api/')&&!['GET','HEAD'].includes(req.method))throw error(405,'页面仅支持读取');
@@ -115,9 +131,24 @@ const server=http.createServer(storage.wrap(async(req,res)=>{
    }
    if(route==='/api/assignments'&&req.method==='GET')return json(res,200,{assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all()});
    if(route==='/api/assignments'&&req.method==='POST'){requireTeacher(u);const b=await body(req);if(typeof b.title!=='string'||b.title.trim().length<5||b.title.length>1000)throw error(400,'任务要求须为5—1000字');sql.prepare('INSERT INTO assignments VALUES(?,?,?)').run(crypto.randomUUID(),b.title.trim(),now().slice(0,10));audit(u,'下发任务',b.title);changed('assignments');return json(res,200,{ok:true});}
+   if(route==='/api/teacher/demo/session'&&req.method==='GET'){requireTeacher(u);return json(res,200,demoSnapshot(u));}
+   if(route==='/api/teacher/demo/state'&&req.method==='PUT'){
+     requireTeacher(u);const b=await body(req),id=demoId(u);if(b.studentId!==id)throw error(409,'演练存档与当前教师身份不匹配');
+     const result=transaction(()=>{const current=demoRow(u);if(b.version!==current.version)throw error(409,'演练存档已在其他页面更新，请刷新后重试');const previous=JSON.parse(current.state);upgrade(previous);const s=validateState(b.state);s.taskResults=previous.taskResults;
+       const logs=Array.isArray(b.logs)?b.logs:[];if(logs.length>500)throw error(400,'单次操作日志过多');
+       for(const l of logs){if(!l||typeof l.id!=='string'||l.id.length>100||typeof l.action!=='string'||typeof l.detail!=='string')throw error(400,'操作记录格式无效');audit({id,name:'教学演练'},l.action.slice(0,100),l.detail,id+':'+l.id);}
+       const version=current.version+1,updated=now();sql.prepare('UPDATE teacher_demo SET state=?,version=?,updated=? WHERE teacher_id=?').run(JSON.stringify(s),version,updated,u.id);return{version,updated,taskResults:s.taskResults};});changed(id);return json(res,200,result);
+   }
+   if(route==='/api/teacher/demo/reset'&&req.method==='POST'){
+     requireTeacher(u);const id=demoId(u);const result=transaction(()=>{const current=demoRow(u),version=current.version+1,updated=now();sql.prepare('UPDATE teacher_demo SET state=?,version=?,updated=? WHERE teacher_id=?').run(JSON.stringify(seed()),version,updated,u.id);sql.prepare('DELETE FROM logs WHERE user_id=?').run(id);return{version,updated};});changed(id);return json(res,200,{ok:true,...result});
+   }
+   if(route==='/api/teacher/demo/submit'&&req.method==='POST'){
+     requireTeacher(u);const b=await body(req);if(!['task1','task2','task3','task4','task5','task6'].includes(b.id))throw error(400,'未知任务');const id=demoId(u);if(b.studentId&&b.studentId!==id)throw error(409,'演练存档与当前教师身份不匹配');
+     const r=transaction(()=>{const current=demoRow(u);if(b.version!==current.version)throw error(409,'版本已变化，请刷新后评分');const s=JSON.parse(current.state);if(s.taskResults[b.id])return demoSnapshot(u);const p=evaluate(s,b.id);if(!p.checks.every(Boolean))throw error(400,'业务步骤尚未完成，服务器拒绝结算');s.taskResults[b.id]={score:p.score,date:now()};const version=current.version+1,updated=now();sql.prepare('UPDATE teacher_demo SET state=?,version=?,updated=? WHERE teacher_id=?').run(JSON.stringify(s),version,updated,u.id);audit({id,name:'教学演练'},'任务评分',b.id+' / '+p.score+'分（演练判定）');return demoSnapshot(u);});changed(id);return json(res,200,r);
+   }
    if(route==='/api/teacher'&&req.method==='GET'){
      requireTeacher(u);const students=sql.prepare("SELECT id,name,class_id,state,version,updated FROM users WHERE role='student' ORDER BY updated DESC").all().map(r=>{const s=JSON.parse(r.state);upgrade(s);return{id:r.id,name:r.name,classId:r.class_id,version:r.version,updated:r.updated,results:s.taskResults,progress:Object.fromEntries(['task1','task2','task3','task4','task5','task6'].map(id=>[id,evaluate(s,id).checks])),summary:{employees:s.employees.filter(e=>e.status!=='离职').length,hires:s.candidates.filter(c=>c.stage==='已录用').length,performance:Object.keys(s.performance).length},logCount:sql.prepare('SELECT COUNT(*) AS n FROM logs WHERE user_id=?').get(r.id).n};});
-     return json(res,200,{students,logs:sql.prepare("SELECT seq AS id,user_id AS student,name,time,action,detail FROM logs ORDER BY seq DESC LIMIT 200").all(),assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all(),revision:sql.prepare("SELECT value FROM metadata WHERE key='revision'").get().value});
+     return json(res,200,{students,logs:sql.prepare("SELECT seq AS id,user_id AS student,name,time,action,detail FROM logs WHERE user_id NOT LIKE '__demo_%' ORDER BY seq DESC LIMIT 200").all(),assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all(),revision:sql.prepare("SELECT value FROM metadata WHERE key='revision'").get().value});
    }
    if(route==='/api/teacher/student'&&req.method==='GET'){requireTeacher(u);const st=sql.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(url.searchParams.get('id'));if(!st)throw error(404,'找不到该学生');return json(res,200,{student:snapshot(st).student,logs:sql.prepare('SELECT seq AS id,user_id AS student,name,time,action,detail FROM logs WHERE user_id=? ORDER BY seq DESC').all(st.id)});}
    if(route==='/api/teacher/reset-password'&&req.method==='POST'){requireTeacher(u);const b=await body(req);if(typeof b.password!=='string'||b.password.length<6||b.password.length>128)throw error(400,'密码至少6位');const result=sql.prepare("UPDATE users SET password=? WHERE id=? AND role='student'").run(hash(b.password),b.id);if(!result.changes)throw error(404,'找不到学生');sql.prepare('DELETE FROM sessions WHERE user_id=?').run(b.id);audit(u,'重置学生密码',b.id);return json(res,200,{ok:true});}
@@ -132,7 +163,7 @@ const server=http.createServer(storage.wrap(async(req,res)=>{
  }
  if(req.method!=='GET')throw error(405,'请求方法无效');
  if(route==='/teacher-chat/idle-sync.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-cache'});return res.end(fs.readFileSync(path.join(__dirname,'../../shared/teacher-chat/idle-sync.js')));}
- const files={'/teacher':'index.html','/student':'index.html','/':'index.html','/index.html':'index.html','/app.js':'app.js','/curriculum.js':'curriculum.js','/scenario-ui.js':'scenario-ui.js','/online.js':'online.js','/teaching.js':'teaching.js','/classroom.js':'classroom.js','/mobile.js':'mobile.js','/mobile.css':'mobile.css'};
+ const files={'/teacher':'index.html','/student':'index.html','/demo':'index.html','/demo/':'index.html','/':'index.html','/index.html':'index.html','/app.js':'app.js','/curriculum.js':'curriculum.js','/scenario-ui.js':'scenario-ui.js','/online.js':'online.js','/teaching.js':'teaching.js','/classroom.js':'classroom.js','/mobile.js':'mobile.js','/mobile.css':'mobile.css'};
  if(!files[route])throw error(404,'页面不存在');const filename=path.join(__dirname,'public',files[route]);res.writeHead(200,{'Content-Type':route.endsWith('.js')?'application/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-cache'});if(files[route]==='index.html'&&process.env.UNIFIED_ACCOUNTS==='1')return res.end(fs.readFileSync(filename,'utf8').replace('</head>','<script src="/accounts/entry.js"></script></head>'));fs.createReadStream(filename).pipe(res);
  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务器暂时无法处理请求，请保留页面稍后重试'});else res.end();if(!e.status)console.error(e);}
 }));

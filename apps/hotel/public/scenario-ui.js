@@ -360,7 +360,7 @@
           const p = (r.progress && r.progress[t.id]) || [];
           const result = r.results && r.results[t.id];
           return `<td>${result ? `<b>${esc(result.score)}分</b>` : `<span class="muted">${p.filter(Boolean).length}/${p.length}步</span>`}</td>`;
-        }).join('')}<td>${ownSubs.length}份<br><span class="muted smalltext">已评${ownReviewed.length}</span></td><td>录用 ${esc(r.summary.hires)} · 绩效 ${esc(r.summary.performance)}<br><span class="muted smalltext">在册 ${esc(r.summary.employees)} · 操作 ${esc(r.logCount)}</span></td><td>${latest ? `${esc(latest.action)}<br><span class="muted smalltext">${esc(new Date(latest.time).toLocaleString('zh-CN'))}</span>` : '<span class="muted">暂无记录</span>'}<br><span class="hr-pill ${attention === '有待批阅提交' ? 'warn' : ''}">${esc(attention)}</span></td><td><div class="row"><button class="small" onclick="openTeacherDemo('${r.id}')">查看工作台</button><button class="small secondary" onclick="viewStudent('${r.id}')">详情</button></div></td></tr>`;
+        }).join('')}<td>${ownSubs.length}份<br><span class="muted smalltext">已评${ownReviewed.length}</span></td><td>录用 ${esc(r.summary.hires)} · 绩效 ${esc(r.summary.performance)}<br><span class="muted smalltext">在册 ${esc(r.summary.employees)} · 操作 ${esc(r.logCount)}</span></td><td>${latest ? `${esc(latest.action)}<br><span class="muted smalltext">${esc(new Date(latest.time).toLocaleString('zh-CN'))}</span>` : '<span class="muted">暂无记录</span>'}<br><span class="hr-pill ${attention === '有待批阅提交' ? 'warn' : ''}">${esc(attention)}</span></td><td><button class="small secondary" onclick="viewStudent('${r.id}')">查看个人过程</button></td></tr>`;
       }).join('') || `<tr><td colspan="${defs.length + 6}" class="empty">当前班级还没有学生记录。</td></tr>`}</tbody></table></div></section>` +
       `<section class="card" id="teacherReviews"><div class="row between"><div><h3>提交与批阅</h3><p class="muted smalltext">情景任务成果按状态集中在这里，不再单独占用一个教师导航项。</p></div><span class="hr-pill ${pending.length ? 'warn' : ''}">${pending.length} 份待批阅</span></div>` +
       `<div class="tablewrap"><table><thead><tr><th>学生</th><th>情景任务</th><th>提交时间</th><th>状态</th><th>成绩</th><th>修订</th><th>操作</th></tr></thead><tbody>${[...learning.submissions].sort((a, b) => (a.status === '待批阅' ? 0 : 1) - (b.status === '待批阅' ? 0 : 1) || String(b.submittedAt).localeCompare(String(a.submittedAt))).map(s => `<tr><td>${esc(s.name)} / ${esc(s.studentId)}</td><td>${esc((learning.orders.find(o => o.id === s.orderId) || {}).title || '情景任务')}</td><td>${esc(new Date(s.submittedAt).toLocaleString('zh-CN'))}</td><td><span class="hr-pill ${s.status === '待批阅' ? 'warn' : s.status === '退回修改' ? 'bad' : ''}">${esc(s.status)}</span></td><td>${s.score == null ? '待评' : esc(s.score)}</td><td>第${esc(s.attempt)}次</td><td><button class="small" onclick="reviewWorkorder('${s.orderId}','${s.studentId}')">查看与评价</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无学生提交</td></tr>'}</tbody></table></div></section>`;
@@ -374,7 +374,6 @@
   // ---------- 教师查看学生页面与教学展示 ----------
   let viewer = null;
   const viewerTabs = [['dashboard', '总览'], ['employees', '员工档案'], ['recruit', '招聘'], ['schedule', '排班'], ['payroll', '薪酬'], ['performance', '绩效'], ['training', '培训'], ['relations', '员工关系'], ['tasks', '情景任务']];
-  const teacherDemo = { studentId: '', tab: 'dashboard', data: null, loading: false, error: '', request: 0 };
   function viewerTable(rows, heads){
     return `<div class="tablewrap"><table class="hr-table"><thead><tr>${heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${heads.length}" class="empty">暂无数据</td></tr>`}</tbody></table></div>`;
   }
@@ -410,69 +409,35 @@
   function studentViewerTabs(){
     return `<div class="viewertabs" id="studentViewerTabs">${viewerTabs.map(([k, n]) => `<button class="${viewer && viewer.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="studentViewerTab('${k}')">${n}</button>`).join('')}</div>`;
   }
-  function teacherDemoTabs(){
-    return `<div class="viewertabs" id="teacherDemoTabs">${viewerTabs.map(([k, n]) => `<button class="${teacherDemo.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="teacherDemoTab('${k}')">${n}</button>`).join('')}</div>`;
-  }
-  function renderTeacherDemoBody(){
-    if (!teacherDemo.data || !$('#teacherDemoBody')) return;
-    const d = teacherDemo.data, latest = (d.logs || [])[0], ownSubs = d.submissions || [];
-    const body = $('#teacherDemoBody'), oldTop = body.scrollTop;
-    viewer = { student: d.student, state: d.student.state, logs: d.logs, tab: teacherDemo.tab, submissions: ownSubs };
-    body.innerHTML = `<div class="profile"><div class="row between"><b>${esc(d.student.name)} / ${esc(d.student.id)}</b><span class="hr-pill">只读 · 版本 ${esc(d.student.version)}</span></div><p class="muted smalltext">最近保存：${esc(new Date(d.student.updated).toLocaleString('zh-CN'))}${latest ? ' · 最近操作：' + esc(latest.action) + ' / ' + esc(new Date(latest.time).toLocaleString('zh-CN')) : ''}<br>提交 ${ownSubs.length} 份，其中待批阅 ${ownSubs.filter(x => x.status === '待批阅').length} 份。教师在此只查看，不修改学生数据。</p></div>` + viewerBody(teacherDemo.tab) + `<details style="margin-top:18px"><summary>完整操作记录（${d.logs.length}条）</summary>${logTable(d.logs)}</details>`;
-    body.scrollTop = oldTop;
-    document.querySelectorAll('#teacherDemoTabs button').forEach(b => b.className = b.dataset.tab === teacherDemo.tab ? '' : 'secondary');
-  }
-  async function loadTeacherDemo(id, quiet){
-    if (!id) return;
-    const seq = ++teacherDemo.request;
-    teacherDemo.loading = true;
-    if (!quiet && !teacherDemo.data) { const body = $('#teacherDemoBody'); if (body) body.innerHTML = '<div class="card empty">正在读取学生工作台…</div>'; }
-    try {
-      const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
-      if (seq !== teacherDemo.request) return;
-      teacherDemo.data = { student: r.student, logs: r.logs, submissions: learning.submissions.filter(s => s.studentId === id) };
-      teacherDemo.loading = false;
-      if (page === 'teacherDemo' && teacherDemo.studentId === id) renderTeacherDemoBody();
-    } catch (e) {
-      if (seq !== teacherDemo.request) return;
-      teacherDemo.loading = false;
-      teacherDemo.error = e.message;
-      const body = $('#teacherDemoBody'); if (body) body.innerHTML = `<div class="card empty">读取学生工作台失败：${esc(e.message)}</div>`;
-    }
-  }
+  // ---------- 教师课堂演练台 ----------
   window.teacherDemoPage = function(){
     if (!session.teacher) return;
-    const rows = ranking();
-    if (!teacherDemo.studentId || !rows.some(r => r.id === teacherDemo.studentId)) teacherDemo.studentId = rows.length ? rows[0].id : '';
-    const current = rows.find(r => r.id === teacherDemo.studentId);
-    $('#content').innerHTML = title('教学展示与演练', '与学生端使用同一份服务器业务数据；选择学生和模块进行课堂展示，教师只读，不修改学生记录',
-      '<button onclick="teacherDemoRefresh()">刷新学生数据</button><button class="secondary" onclick="go(\'teacher\')">返回课堂总览</button>') +
-      `<section class="card"><div class="row between"><div class="row"><label>展示学生<select aria-label="选择展示学生" onchange="teacherDemoSelect(this.value)">${rows.map(r => `<option value="${esc(r.id)}" ${r.id === teacherDemo.studentId ? 'selected' : ''}>${esc(r.name)} / ${esc(r.id)}</option>`).join('')}</select></label><span class="muted smalltext">${current ? '最近保存 ' + esc(new Date(current.updated).toLocaleString('zh-CN')) : '当前班级暂无学生'}</span></div><span class="hr-pill">学生端同步 · 只读</span></div>${teacherDemoTabs()}<div id="teacherDemoBody" class="viewerbody">${teacherDemo.data && teacherDemo.data.student.id === teacherDemo.studentId ? '' : '<div class="card empty">正在读取学生工作台…</div>'}</div></section>`;
-    if (teacherDemo.data && teacherDemo.data.student.id === teacherDemo.studentId) renderTeacherDemoBody();
-    if (teacherDemo.studentId) loadTeacherDemo(teacherDemo.studentId, !!teacherDemo.data);
+    $('#content').innerHTML = title(
+      '教学展示与演练',
+      '教师自己的课堂实操台：招聘、排班、薪酬、绩效、培训、员工关系与情景任务都在独立演练存档中完成，不读取也不修改任何学生数据；操作自动保存，可随时一键重置。',
+      '<button class="secondary" onclick="teacherDemoOpenNew()">全屏打开</button><button class="danger" onclick="teacherDemoReset()">一键重置演练</button>'
+    ) +
+      `<section class="card" style="padding:0;overflow:hidden;border-radius:12px"><div class="row between" style="padding:14px 18px;border-bottom:1px solid var(--line)"><div><b>教师独立演练存档</b><p class="muted smalltext" style="margin:4px 0 0">与学生数据完全隔离；每个操作自动保存到服务器，可随时恢复初始数据。</p></div><span class="hr-pill">自动保存 · 独立存档</span></div><iframe id="teacherDemoFrame" src="/hotel/demo?embed=1" title="教师教学演练台" style="display:block;width:100%;height:calc(100vh - 250px);min-height:720px;border:0;background:#fff"></iframe></section>`;
   };
-  window.teacherDemoSelect = function(id){
-    teacherDemo.studentId = id; teacherDemo.tab = 'dashboard'; teacherDemo.data = null; teacherDemoPage();
+  window.teacherDemoOpenNew = function(){ window.open('/hotel/demo?embed=1', '_blank', 'noopener'); };
+  window.teacherDemoReset = async function(){
+    if (!await askConfirm('重置教师演练存档？仅清除本演练台的操作记录并恢复初始数据，不会影响任何学生。')) return;
+    try {
+      await api('/hotel/api/teacher/demo/reset', { method: 'POST', body: '{}' });
+      const frame = $('#teacherDemoFrame');
+      if (frame) frame.src = '/hotel/demo?embed=1&t=' + Date.now();
+      else location.reload();
+      toast('教师演练存档已重置');
+    } catch (e) { toast('重置失败：' + e.message); }
   };
-  window.teacherDemoTab = function(tab){
-    teacherDemo.tab = tab; renderTeacherDemoBody();
-  };
-  window.teacherDemoRefresh = function(){
-    if (teacherDemo.studentId) loadTeacherDemo(teacherDemo.studentId, false);
-  };
-  window.teacherDemoAutoRefresh = function(){
-    if (teacherDemo.studentId && page === 'teacherDemo') loadTeacherDemo(teacherDemo.studentId, true);
-  };
-  window.openTeacherDemo = function(id){
-    if ($('#modal').open) $('#modal').close();
-    teacherDemo.studentId = id; teacherDemo.tab = 'dashboard'; teacherDemo.data = null; go('teacherDemo');
-  };
+  // 演练页自行保存和同步，不整页重绘，避免打断教师正在进行的操作。
+  window.teacherDemoAutoRefresh = function(){};
 
   viewStudent = async function(id){
     try{
       const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
       viewer = { student: r.student, state: r.student.state, logs: r.logs, tab: 'dashboard', submissions: learning.submissions.filter(s => s.studentId === id) };
-      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><button class="small secondary" onclick="openTeacherDemo('${r.student.id}')">在教学展示与演练中打开</button></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`);
+      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><span class="muted smalltext">学生个人展示只在课堂总览中查看；教学展示与演练已改为教师自己的实操台。</span></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`);
       const d = $('#modal'); if (d){ d.style.width = '96vw'; d.style.maxWidth = '1500px'; }
     }catch(e){ toast(e.message); }
   };
