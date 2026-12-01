@@ -5,6 +5,9 @@
   if (!HR) return;
   const base = { payroll, training, performance, relations, teacher, viewStudent, exportClass, importReports, dashboard, schedule };
   seed = HR.seed;
+  // 这些函数原先直接给未声明的全局变量赋值，严格模式会在场景 UI 加载中途抛错，
+  // 导致后面的教师端改造完全没有执行。显式声明并在 IIFE 末尾挂到 window。
+  let viewResume, reviewPayroll, editCalibration, configureTraining, editContractReview, editTransfer, editDiscipline, editGrievance;
   taskDefs = HR.taskDefs;
   taskProgress = HR.taskProgress;
 
@@ -116,7 +119,7 @@
       });
   };
 
-  viewJob = function(id){
+  window.viewJob = function(id){
     const j = state().jobs.find(x => x.id === id); if (!j) return;
     modal('岗位说明书 · ' + j.title, `<div class="resume-block"><b>${esc(j.dept)} · ${esc(j.level)}级 · 招聘${j.count}人</b>\n\n岗位职责：${esc(j.duties || '待填写')}\n\n任职资格：${esc(j.qualifications || '待填写')}\n\n核心能力：${esc(j.skills || '待填写')}\n\n薪酬范围：${esc(j.salary || '待填写')}\n\n工作时间：${esc(j.hours || '待填写')}\n\n面试问题：\n${esc(j.questions || '待填写')}</div>`);
   };
@@ -330,12 +333,37 @@
   // ---------- 教师端 ----------
   teacher = function(){
     if (!session.teacher) return;
-    const rows = ranking(), logs = net.teacherLogs, defs = taskDefs();
-    $('#content').innerHTML = title('课堂实时管理', '学生操作自动入库；排行榜、情景任务进度和业务记录实时刷新',
-      '<button onclick="assignTask()">＋ 下发课堂情景任务</button><button class="secondary" onclick="exportClass()">导出班级成绩</button><button class="secondary" onclick="backupDatabase()">备份全班数据库</button><button class="secondary" onclick="changeTeacherPassword()">修改教师密码</button>') +
-      `<div class="cards" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="label">已登录实训学生</div><div class="metric">${rows.length}</div></div><div class="card"><div class="label">已完成情景任务</div><div class="metric">${rows.reduce((a, r) => a + Object.keys(r.results).length, 0)}</div></div><div class="card"><div class="label">已保存操作</div><div class="metric">${rows.reduce((a, r) => a + r.logCount, 0)}</div></div></div>` +
-      `<section class="card" style="margin-top:20px"><div class="row between"><h3>班级实训进度与积分</h3><span class="muted smalltext">最后更新 ${esc(net.lastSync ? new Date(net.lastSync).toLocaleTimeString('zh-CN') : '连接中')}</span></div><div class="tablewrap"><table><thead><tr><th>名次</th><th>姓名 / 学号</th>${defs.map(t => `<th>${esc(t.title.slice(0, 4))}</th>`).join('')}<th>积分</th><th>最新保存</th><th>查看</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)} / ${esc(r.id)}</td>${defs.map(t => `<td>${r.results[t.id] ? '<b>' + r.results[t.id].score + '分</b>' : `<span class="muted">${r.progress[t.id].filter(Boolean).length}/${r.progress[t.id].length}步</span>`}</td>`).join('')}<td><b>${r.score}</b></td><td>${esc(new Date(r.updated).toLocaleString('zh-CN'))}</td><td><div class="row"><button class="small" onclick="viewStudent('${r.id}')">业务与页面</button><button class="small secondary" onclick="resetStudentPassword('${r.id}')">重置密码</button></div></td></tr>`).join('') || `<tr><td colspan="${defs.length + 5}" class="empty">学生通过同一网址登录后将自动出现在这里。</td></tr>`}</tbody></table></div></section>` +
-      `<section class="card"><h3>已下发情景任务</h3>${db.assignments.map(a => `<div class="notice">${esc(a.title)}<br><span class="muted smalltext">${esc(a.date)}</span></div>`).join('')}</section><section class="card"><h3>最近操作记录（200条）</h3>${logTable(logs)}</section>`;
+    const rows = ranking(), defs = taskDefs(), logs = net.teacherLogs || [];
+    const classes = (typeof classroom !== 'undefined' && classroom.classes) || [];
+    const pending = learning.submissions.filter(s => s.status === '待批阅');
+    const reviewed = learning.submissions.filter(s => s.status === '已评价');
+    const avg = rows.length ? (rows.reduce((a, r) => a + r.score, 0) / rows.length).toFixed(1) : '0';
+    const classOf = id => (classes.find(c => c.id === id) || {}).name || '未分班';
+    const latestFor = id => logs.find(l => l.student === id);
+    const moduleName = key => (typeof classModules !== 'undefined' && classModules[key]) || moduleLabels[key] || key;
+    $('#content').innerHTML = title(
+      '课堂总览',
+      '班级阶段、学生进度、个人状态与提交批阅集中管理；查看学生时不会改动其业务记录',
+      '<button onclick="editClass()">＋ 新建教学班</button><button class="secondary" onclick="exportClass()">导出班级成绩</button><button class="secondary" onclick="backupDatabase()">备份数据库</button>'
+    ) +
+      `<div class="statgrid">${metricCard('当前学生', rows.length, '所选班级')}${metricCard('情景任务平均分', avg, '满分600；未提交按0计')}${metricCard('待批阅提交', pending.length, '情景任务成果')}${metricCard('已评价提交', reviewed.length, '已反馈学生端')}</div>` +
+      `<section class="card"><div class="row between"><div><h3>班级与阶段控制</h3><p class="muted smalltext">入口、业务修改、工单提交和评分开关对已登录学生立即生效。</p></div><button class="small secondary" onclick="moveClassStudent()">调整学生归班</button></div>` +
+      (classes.length ? `<div class="grid">${classes.map(c => `<section class="card" style="margin:0"><div class="row between"><h2>${esc(c.name)}</h2><span class="hr-pill ${c.entry ? '' : 'bad'}">${c.entry ? '入口开放' : '入口关闭'}</span></div><p>阶段：<b>${esc(c.stage)}</b> · 已注册 ${esc(c.students || 0)} 人</p><p class="smalltext">业务${c.write ? '可操作' : '只读'} · 提交${c.submit ? '开放' : '暂停'} · 评分${c.score ? '开放' : '暂停'} · 新生注册${c.enrollment ? '开放' : '关闭'}</p><p class="smalltext">开放模块：${c.modules.map(moduleName).join('、') || '无'}</p><div class="row"><button class="small" onclick="editClass('${c.id}')">配置阶段与开关</button><button class="small ${c.entry ? 'danger' : 'secondary'}" onclick="toggleClass('${c.id}')">${c.entry ? '关闭入口' : '开放入口'}</button><button class="small secondary" onclick="classroom.selected='${c.id}';renderPage()">只看本班</button></div></section>`).join('')}</div>` : '<div class="card empty">还没有教学班，请先新建教学班。</div>') +
+      `<div class="notice smalltext">入口开关对已有登录立即生效；“新生注册”只影响首次建号。收卷只读保留查看、备份与师生交流。</div></section>` +
+      `<section class="card"><div class="row between"><div><h3>学生进度与个人状态</h3><p class="muted smalltext">进度来自服务器保存的业务状态；“最近操作”显示学生最近一次业务动作。</p></div><input aria-label="搜索学生" placeholder="姓名或学号" value="${esc(learning.search)}" onchange="learning.search=this.value;renderPage()"></div>` +
+      `<div class="tablewrap"><table><thead><tr><th>学生 / 班级</th>${defs.map(t => `<th>${esc(t.title.slice(0, 4))}</th>`).join('')}<th>情景任务</th><th>业务概况</th><th>最近操作</th><th>查看</th></tr></thead><tbody>${rows.map(r => {
+        const ownSubs = learning.submissions.filter(s => s.studentId === r.id);
+        const ownReviewed = ownSubs.filter(s => s.status === '已评价');
+        const latest = latestFor(r.id);
+        const attention = pending.some(s => s.studentId === r.id) ? '有待批阅提交' : Object.keys(r.results).length === 0 ? '尚未提交内置任务' : Object.values(r.results).some(v => v.score < 60) ? '决策质量需辅导' : '继续推进未完成项目';
+        return `<tr><td><b>${esc(r.name)}</b><br><span class="muted smalltext">${esc(r.id)} · ${esc(classOf(r.classId))}</span></td>${defs.map(t => {
+          const p = (r.progress && r.progress[t.id]) || [];
+          const result = r.results && r.results[t.id];
+          return `<td>${result ? `<b>${esc(result.score)}分</b>` : `<span class="muted">${p.filter(Boolean).length}/${p.length}步</span>`}</td>`;
+        }).join('')}<td>${ownSubs.length}份<br><span class="muted smalltext">已评${ownReviewed.length}</span></td><td>录用 ${esc(r.summary.hires)} · 绩效 ${esc(r.summary.performance)}<br><span class="muted smalltext">在册 ${esc(r.summary.employees)} · 操作 ${esc(r.logCount)}</span></td><td>${latest ? `${esc(latest.action)}<br><span class="muted smalltext">${esc(new Date(latest.time).toLocaleString('zh-CN'))}</span>` : '<span class="muted">暂无记录</span>'}<br><span class="hr-pill ${attention === '有待批阅提交' ? 'warn' : ''}">${esc(attention)}</span></td><td><div class="row"><button class="small" onclick="openTeacherDemo('${r.id}')">查看工作台</button><button class="small secondary" onclick="viewStudent('${r.id}')">详情</button></div></td></tr>`;
+      }).join('') || `<tr><td colspan="${defs.length + 6}" class="empty">当前班级还没有学生记录。</td></tr>`}</tbody></table></div></section>` +
+      `<section class="card" id="teacherReviews"><div class="row between"><div><h3>提交与批阅</h3><p class="muted smalltext">情景任务成果按状态集中在这里，不再单独占用一个教师导航项。</p></div><span class="hr-pill ${pending.length ? 'warn' : ''}">${pending.length} 份待批阅</span></div>` +
+      `<div class="tablewrap"><table><thead><tr><th>学生</th><th>情景任务</th><th>提交时间</th><th>状态</th><th>成绩</th><th>修订</th><th>操作</th></tr></thead><tbody>${[...learning.submissions].sort((a, b) => (a.status === '待批阅' ? 0 : 1) - (b.status === '待批阅' ? 0 : 1) || String(b.submittedAt).localeCompare(String(a.submittedAt))).map(s => `<tr><td>${esc(s.name)} / ${esc(s.studentId)}</td><td>${esc((learning.orders.find(o => o.id === s.orderId) || {}).title || '情景任务')}</td><td>${esc(new Date(s.submittedAt).toLocaleString('zh-CN'))}</td><td><span class="hr-pill ${s.status === '待批阅' ? 'warn' : s.status === '退回修改' ? 'bad' : ''}">${esc(s.status)}</span></td><td>${s.score == null ? '待评' : esc(s.score)}</td><td>第${esc(s.attempt)}次</td><td><button class="small" onclick="reviewWorkorder('${s.orderId}','${s.studentId}')">查看与评价</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无学生提交</td></tr>'}</tbody></table></div></section>`;
   };
 
   exportClass = function(){
@@ -343,21 +371,32 @@
     download('吴山苑酒店_班级成绩.csv', '\ufeff' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""').replace(/^[=+@-]/,"'") + '"').join(',')).join('\r\n'), 'text/csv;charset=utf-8');
   };
 
-  // ---------- 教师查看学生页面 ----------
+  // ---------- 教师查看学生页面与教学展示 ----------
   let viewer = null;
+  const viewerTabs = [['dashboard', '总览'], ['employees', '员工档案'], ['recruit', '招聘'], ['schedule', '排班'], ['payroll', '薪酬'], ['performance', '绩效'], ['training', '培训'], ['relations', '员工关系'], ['tasks', '情景任务']];
+  const teacherDemo = { studentId: '', tab: 'dashboard', data: null, loading: false, error: '', request: 0 };
   function viewerTable(rows, heads){
     return `<div class="tablewrap"><table class="hr-table"><thead><tr>${heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${heads.length}" class="empty">暂无数据</td></tr>`}</tbody></table></div>`;
   }
   function viewerBody(tab){
-    const s = viewer.state, defs = taskDefs();
-    if (tab === 'dashboard') return `<div class="hr-grid"><div class="card"><div class="label">在册员工</div><div class="metric">${s.employees.filter(e => e.status !== '离职').length}</div></div><div class="card"><div class="label">情景任务分</div><div class="metric">${Object.values(s.taskResults).reduce((a, x) => a + x.score, 0)}/${defs.length * 100}</div></div><div class="card"><div class="label">已录用</div><div class="metric">${s.candidates.filter(c => c.stage === '已录用').length}</div></div></div>`;
+    const s = viewer.state, defs = taskDefs(), ownSubs = viewer.submissions || [];
+    if (tab === 'dashboard') {
+      const total = Object.values(s.taskResults || {}).reduce((a, x) => a + x.score, 0);
+      const latest = (viewer.logs || [])[0];
+      return `<div class="hr-grid"><div class="card"><div class="label">在册员工</div><div class="metric">${s.employees.filter(e => e.status !== '离职').length}</div></div><div class="card"><div class="label">情景任务分</div><div class="metric">${total}/${defs.length * 100}</div></div><div class="card"><div class="label">已录用</div><div class="metric">${s.candidates.filter(c => c.stage === '已录用').length}</div></div><div class="card"><div class="label">提交 / 待批阅</div><div class="metric">${ownSubs.length} / ${ownSubs.filter(x => x.status === '待批阅').length}</div></div></div><p class="muted smalltext">最近操作：${latest ? esc(new Date(latest.time).toLocaleString('zh-CN')) + ' · ' + esc(latest.action) : '暂无记录'}；成绩与业务记录均来自学生服务器存档。</p>`;
+    }
+    if (tab === 'employees') return viewerTable((s.employees || []).map(e => [esc(e.name), esc(e.dept), esc(e.role), `<span class="hr-pill ${e.status === '离职' ? 'bad' : e.status === '请假' ? 'warn' : ''}">${esc(e.status)}</span>`, money(e.base), esc(e.join), esc(e.contract), `${esc(e.ot || 0)}h`, e.nightQualified === false ? '<span class="hr-pill warn">夜班未训练</span>' : '已训练']), ['员工', '部门', '岗位', '状态', '月工资', '入职', '合同到期', '加班', '夜班']);
     if (tab === 'recruit') return viewerTable(HR.v2Jobs(s).map(j => [esc(j.title + ' · ' + j.level), esc(j.dept), HR.designed(j) ? '<span class="hr-pill">已设计</span>' : '<span class="hr-pill warn">待设计</span>', j.published ? '已发布' : '未发布', `${s.candidates.filter(c => c.job === j.id && c.stage === '已录用').length}/${j.count}`]), ['岗位', '部门', '设计', '发布', '录用']) +
       viewerTable(s.candidates.filter(c => HR.v2Jobs(s).some(j => j.id === c.job)).map(c => [esc(c.name), esc(HR.jobById(s, c.job)?.title || ''), `${c.exp}年 / ${c.skill}`, c.score || '—', esc(c.stage), esc((c.interviewRecords || []).length + '题')]), ['候选人', '岗位', '经验/技能', '筛选', '进度', '面试']);
-    if (tab === 'schedule') return viewerTable(s.employees.filter(e => e.dept === '前厅部' && e.status !== '离职').slice(0, 12).map(e => { const a = s.shifts['2026-10-19_' + e.id] || []; return [esc(e.name), e.status, ...a, e.ot + 'h']; }), ['员工', '状态', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '加班']);
+    if (tab === 'schedule') return viewerTable(s.employees.filter(e => e.status !== '离职').slice(0, 80).map(e => { const a = s.shifts['2026-10-19_' + e.id] || []; return [esc(e.name) + '<br><small class="muted">' + esc(e.dept) + '</small>', esc(e.status), ...a, e.ot + 'h']; }), ['员工', '状态', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '加班']) + '<p class="smalltext muted">仅展示保存的 2026-10-19 周班表，最多80人；与学生端排班页使用同一份周班表数据。</p>';
     if (tab === 'payroll') return viewerTable((s.payrollCases || []).map(c => { const r = (s.payrollReviews || {})[c.employeeId]; return [esc(c.name), esc(c.role), money(c.expected.gross), r ? money(r.gross) : '待复核', money(c.expected.net), r ? money(r.net) : '待复核', r ? '<span class="hr-pill">已复核</span>' : '<span class="hr-pill warn">待复核</span>']; }), ['员工', '岗位', '系统应发', '学生应发', '系统实发', '学生实发', '状态']);
     if (tab === 'performance') return viewerTable(Object.entries(s.performance).map(([id, r]) => [esc(s.employees.find(e => e.id === id)?.name || id), r.score, esc(r.kpis.map(k => k.name + ' ' + k.weight + '%/' + k.score).join('；')), esc(r.cause), esc(r.action), esc(r.review)]), ['员工', '综合分', 'KPI', '原因', '改进', '复盘']) + `<p class="smalltext muted">客房部校准：${esc(JSON.stringify(s.performanceCalibration?.客房部 || {}, null, 0))}</p>`;
     if (tab === 'training') return viewerTable(Object.keys(HR.REQUIRED_TRAINING).map(k => [esc(k), (s.trainingPlan?.[k] || []).map(id => { const x = (s.trainingCatalog || []).find(c => c.id === id); return esc(x ? x.title : id); }).join('<br>') || '<span class="muted">待配置</span>']), ['岗位—职级', '已配置课程']) + `<p class="smalltext muted">课程报名：${(s.courses || []).map(c => c.title + ' ' + c.members.length + '人').join('；')}</p>`;
     if (tab === 'relations') { const rc = s.relationCases || {}; return viewerTable((s.contractReviews || []).map(x => [esc(x.name), esc(x.role), esc(x.contract), esc(x.decision || '待评估'), esc(x.reason || '')]), ['员工', '岗位', '到期', '结论', '依据']) + `<p>调岗：${esc(rc.transfer?.status || '待办理')} · 违纪：${esc(rc.discipline?.status || '待办理')} · 申诉：${esc(rc.grievance?.status || '待办理')} · 离职：${esc(s.employees.find(e => e.id === 'E0011')?.exitStep ?? 0)}/4</p>`; }
+    if (tab === 'tasks') {
+      const rows = defs.map(t => { const p = HR.evaluate(s, t.id); const result = (s.taskResults || {})[t.id]; return [esc(t.title), `${p.checks.filter(Boolean).length}/${p.checks.length}步`, result ? `${esc(result.score)}分` : '未提交', p.checks.map((x, i) => `${x ? '✓' : '○'} ${esc(t.steps[i])}`).join('<br>')]; });
+      return viewerTable(rows, ['情景任务', '步骤', '成绩', '步骤明细']) + `<h3 style="margin-top:16px">教师情景任务提交</h3>` + viewerTable(ownSubs.map(x => [esc((learning.orders.find(o => o.id === x.orderId) || {}).title || x.orderId), esc(x.status), x.score == null ? '待评' : esc(x.score), esc(x.feedback || '')]), ['任务', '状态', '分数', '教师反馈']);
+    }
     return '';
   }
   window.studentViewerTab = function(tab){
@@ -367,16 +406,78 @@
     body.innerHTML = viewerBody(tab);
     document.querySelectorAll('#studentViewerTabs button').forEach(b => b.className = b.dataset.tab === tab ? '' : 'secondary');
   };
+
+  function studentViewerTabs(){
+    return `<div class="viewertabs" id="studentViewerTabs">${viewerTabs.map(([k, n]) => `<button class="${viewer && viewer.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="studentViewerTab('${k}')">${n}</button>`).join('')}</div>`;
+  }
+  function teacherDemoTabs(){
+    return `<div class="viewertabs" id="teacherDemoTabs">${viewerTabs.map(([k, n]) => `<button class="${teacherDemo.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="teacherDemoTab('${k}')">${n}</button>`).join('')}</div>`;
+  }
+  function renderTeacherDemoBody(){
+    if (!teacherDemo.data || !$('#teacherDemoBody')) return;
+    const d = teacherDemo.data, latest = (d.logs || [])[0], ownSubs = d.submissions || [];
+    const body = $('#teacherDemoBody'), oldTop = body.scrollTop;
+    viewer = { student: d.student, state: d.student.state, logs: d.logs, tab: teacherDemo.tab, submissions: ownSubs };
+    body.innerHTML = `<div class="profile"><div class="row between"><b>${esc(d.student.name)} / ${esc(d.student.id)}</b><span class="hr-pill">只读 · 版本 ${esc(d.student.version)}</span></div><p class="muted smalltext">最近保存：${esc(new Date(d.student.updated).toLocaleString('zh-CN'))}${latest ? ' · 最近操作：' + esc(latest.action) + ' / ' + esc(new Date(latest.time).toLocaleString('zh-CN')) : ''}<br>提交 ${ownSubs.length} 份，其中待批阅 ${ownSubs.filter(x => x.status === '待批阅').length} 份。教师在此只查看，不修改学生数据。</p></div>` + viewerBody(teacherDemo.tab) + `<details style="margin-top:18px"><summary>完整操作记录（${d.logs.length}条）</summary>${logTable(d.logs)}</details>`;
+    body.scrollTop = oldTop;
+    document.querySelectorAll('#teacherDemoTabs button').forEach(b => b.className = b.dataset.tab === teacherDemo.tab ? '' : 'secondary');
+  }
+  async function loadTeacherDemo(id, quiet){
+    if (!id) return;
+    const seq = ++teacherDemo.request;
+    teacherDemo.loading = true;
+    if (!quiet && !teacherDemo.data) { const body = $('#teacherDemoBody'); if (body) body.innerHTML = '<div class="card empty">正在读取学生工作台…</div>'; }
+    try {
+      const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
+      if (seq !== teacherDemo.request) return;
+      teacherDemo.data = { student: r.student, logs: r.logs, submissions: learning.submissions.filter(s => s.studentId === id) };
+      teacherDemo.loading = false;
+      if (page === 'teacherDemo' && teacherDemo.studentId === id) renderTeacherDemoBody();
+    } catch (e) {
+      if (seq !== teacherDemo.request) return;
+      teacherDemo.loading = false;
+      teacherDemo.error = e.message;
+      const body = $('#teacherDemoBody'); if (body) body.innerHTML = `<div class="card empty">读取学生工作台失败：${esc(e.message)}</div>`;
+    }
+  }
+  window.teacherDemoPage = function(){
+    if (!session.teacher) return;
+    const rows = ranking();
+    if (!teacherDemo.studentId || !rows.some(r => r.id === teacherDemo.studentId)) teacherDemo.studentId = rows.length ? rows[0].id : '';
+    const current = rows.find(r => r.id === teacherDemo.studentId);
+    $('#content').innerHTML = title('教学展示与演练', '与学生端使用同一份服务器业务数据；选择学生和模块进行课堂展示，教师只读，不修改学生记录',
+      '<button onclick="teacherDemoRefresh()">刷新学生数据</button><button class="secondary" onclick="go(\'teacher\')">返回课堂总览</button>') +
+      `<section class="card"><div class="row between"><div class="row"><label>展示学生<select aria-label="选择展示学生" onchange="teacherDemoSelect(this.value)">${rows.map(r => `<option value="${esc(r.id)}" ${r.id === teacherDemo.studentId ? 'selected' : ''}>${esc(r.name)} / ${esc(r.id)}</option>`).join('')}</select></label><span class="muted smalltext">${current ? '最近保存 ' + esc(new Date(current.updated).toLocaleString('zh-CN')) : '当前班级暂无学生'}</span></div><span class="hr-pill">学生端同步 · 只读</span></div>${teacherDemoTabs()}<div id="teacherDemoBody" class="viewerbody">${teacherDemo.data && teacherDemo.data.student.id === teacherDemo.studentId ? '' : '<div class="card empty">正在读取学生工作台…</div>'}</div></section>`;
+    if (teacherDemo.data && teacherDemo.data.student.id === teacherDemo.studentId) renderTeacherDemoBody();
+    if (teacherDemo.studentId) loadTeacherDemo(teacherDemo.studentId, !!teacherDemo.data);
+  };
+  window.teacherDemoSelect = function(id){
+    teacherDemo.studentId = id; teacherDemo.tab = 'dashboard'; teacherDemo.data = null; teacherDemoPage();
+  };
+  window.teacherDemoTab = function(tab){
+    teacherDemo.tab = tab; renderTeacherDemoBody();
+  };
+  window.teacherDemoRefresh = function(){
+    if (teacherDemo.studentId) loadTeacherDemo(teacherDemo.studentId, false);
+  };
+  window.teacherDemoAutoRefresh = function(){
+    if (teacherDemo.studentId && page === 'teacherDemo') loadTeacherDemo(teacherDemo.studentId, true);
+  };
+  window.openTeacherDemo = function(id){
+    if ($('#modal').open) $('#modal').close();
+    teacherDemo.studentId = id; teacherDemo.tab = 'dashboard'; teacherDemo.data = null; go('teacherDemo');
+  };
+
   viewStudent = async function(id){
     try{
       const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
-      viewer = { student: r.student, state: r.student.state, logs: r.logs, tab: 'dashboard' };
-      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="viewertabs" id="studentViewerTabs">${[['dashboard', '总览'], ['recruit', '招聘'], ['schedule', '排班'], ['payroll', '薪酬'], ['performance', '绩效'], ['training', '培训'], ['relations', '员工关系']].map(([k, n]) => `<button class="${k === 'dashboard' ? '' : 'secondary'}" data-tab="${k}" onclick="studentViewerTab('${k}')">${n}</button>`).join('')}</div><div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`);
+      viewer = { student: r.student, state: r.student.state, logs: r.logs, tab: 'dashboard', submissions: learning.submissions.filter(s => s.studentId === id) };
+      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><button class="small secondary" onclick="openTeacherDemo('${r.student.id}')">在教学展示与演练中打开</button></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`);
       const d = $('#modal'); if (d){ d.style.width = '96vw'; d.style.maxWidth = '1500px'; }
     }catch(e){ toast(e.message); }
   };
 
-  // 教师端“学生数据面板”和“任务进度”沿用 teaching.js，但按钮改为打开业务页面。
+  Object.assign(window, { viewResume, reviewPayroll, editCalibration, configureTraining, editContractReview, editTransfer, editDiscipline, editGrievance, teacherDemoPage: window.teacherDemoPage });
 })();
 
 
