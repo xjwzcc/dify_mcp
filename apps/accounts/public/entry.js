@@ -4,7 +4,8 @@ window.teachingAuth = {
   login(course) {
     const requested = new URLSearchParams(location.search).get('role');
     const role = location.pathname.endsWith('/teacher') ? 'teacher' : location.pathname.endsWith('/student') ? 'student' : requested === 'teacher' ? 'teacher' : 'student';
-    location.replace('/' + role + '/?' + new URLSearchParams({ course }));
+    const target = '/' + role + '/' + (role === 'teacher' ? '' : '?' + new URLSearchParams({ course }));
+    location.replace(target);
   },
   acceptsRole(role) {
     const pageRole = location.pathname.split('/').pop();

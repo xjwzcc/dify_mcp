@@ -2,7 +2,6 @@
 const app = document.querySelector('#app');
 const params = new URLSearchParams(location.search);
 const courses = { catering: ['餐饮信息系统', '菜单、点餐、后厨协作与经营复盘'], hotel: ['酒店人力资源系统', '招聘、排班、薪酬与人才培养'] };
-const requestedCourse = Object.hasOwn(courses, params.get('course')) ? params.get('course') : null;
 const role = 'teacher';
 let session = null, busy = false, draft = {};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +63,6 @@ async function signedIn(value) {
   if (value.user.role !== role) { entry(); notice('账号身份与当前入口不符，请使用对应地址登录'); return; }
   if (params.get('next') === 'admin' && value.user.canManageTeachers) { location.replace('/teacher/admin/'); return; }
   session = value; draft = {}; dashboard();
-  if (requestedCourse) await enterCourse(requestedCourse);
 }
 app.addEventListener('click', async e => {
   const button = e.target.closest('button');

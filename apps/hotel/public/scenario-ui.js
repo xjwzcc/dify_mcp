@@ -378,6 +378,7 @@
   // ---------- 教师查看学生页面与教学展示 ----------
   let viewer = null;
   const viewerTabs = [['dashboard', '总览'], ['employees', '员工档案'], ['recruit', '招聘'], ['schedule', '排班'], ['payroll', '薪酬'], ['performance', '绩效'], ['training', '培训'], ['relations', '员工关系'], ['tasks', '情景任务']];
+  // 这些按钮位于 modal 的 form 内，必须显式 type=button，否则点击会提交表单并离开当前页面。
   function viewerTable(rows, heads){
     return `<div class="tablewrap"><table class="hr-table"><thead><tr>${heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${heads.length}" class="empty">暂无数据</td></tr>`}</tbody></table></div>`;
   }
@@ -411,7 +412,7 @@
   };
 
   function studentViewerTabs(){
-    return `<div class="viewertabs" id="studentViewerTabs">${viewerTabs.map(([k, n]) => `<button class="${viewer && viewer.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="studentViewerTab('${k}')">${n}</button>`).join('')}</div>`;
+    return `<div class="viewertabs" id="studentViewerTabs">${viewerTabs.map(([k, n]) => `<button type="button" class="${viewer && viewer.tab === k ? '' : 'secondary'}" data-tab="${k}" onclick="studentViewerTab('${k}')">${n}</button>`).join('')}</div>`;
   }
   // ---------- 教师课堂演练台 ----------
   window.teacherDemoPage = function(){
