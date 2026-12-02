@@ -434,11 +434,20 @@
   window.teacherDemoAutoRefresh = function(){};
 
   viewStudent = async function(id){
+    const detailState = window.TeacherDetailState || (window.TeacherDetailState = { pending: 0 });
+    detailState.pending++;
+    // 先打开加载态，既给教师明确反馈，也让后台刷新立即让位，避免请求期间整页重绘。
+    modal('正在打开学生过程…', '<p class="muted">正在从服务器读取该学生的业务记录，请稍候。</p>', null, '关闭', { wide: true });
     try{
       const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
       viewer = { student: r.student, state: r.student.state, logs: r.logs, tab: 'dashboard', submissions: learning.submissions.filter(s => s.studentId === id) };
       modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><span class="muted smalltext">学生个人展示只在课堂总览中查看；教学展示与演练已改为教师自己的实操台。</span></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`, null, '保存', {wide:true});
-    }catch(e){ toast(e.message); }
+    }catch(e){
+      const d = $('#modal'); if (d && d.open) d.close();
+      toast(e.message);
+    }finally{
+      detailState.pending = Math.max(0, detailState.pending - 1);
+    }
   };
 
   Object.assign(window, { viewResume, reviewPayroll, editCalibration, configureTraining, editContractReview, editTransfer, editDiscipline, editGrievance, teacherDemoPage: window.teacherDemoPage });

@@ -3,6 +3,9 @@
 const legacy={render,modal,exportReport,tasks};
 const demoMode=/\/hotel\/demo\/?$/.test(location.pathname);
 const net={version:0,ack:'',pending:[],sending:null,saveTimer:null,retryTimer:null,conflict:false,status:'正在连接服务器',teacherRows:[],teacherLogs:[],lastSync:'',stopRefresh:null};
+// 教师打开学生详情期间，暂停后台整页刷新，避免请求过程中替换表按钮或把详情页刷回总览。
+const teacherDetailState=window.TeacherDetailState={pending:0};
+function teacherDetailBusy(){const d=$('#modal');return teacherDetailState.pending>0||!!(d&&d.open);}
 const cacheKey=id=>'lanting_online_pending_v2_'+id;
 // 使用页面内确认框，适配课堂投影、嵌入浏览器和移动端，避免原生弹窗阻塞操作。
 function askConfirm(message){return new Promise(resolve=>{const d=document.createElement('dialog');d.innerHTML='<div class="dialogbody"><h2>确认操作</h2><p></p><div class="row" style="justify-content:flex-end;margin-top:20px"><button class="secondary" type="button" data-answer="no">取消</button><button type="button" data-answer="yes">确认继续</button></div></div>';d.querySelector('p').textContent=message;const finish=answer=>{d.close();d.remove();resolve(answer);};d.querySelector('[data-answer="no"]').onclick=()=>finish(false);d.querySelector('[data-answer="yes"]').onclick=()=>finish(true);d.oncancel=e=>{e.preventDefault();finish(false);};document.body.appendChild(d);d.showModal();});}
@@ -84,12 +87,15 @@ teacher=function(){
 };
 async function refreshTeacher(background=false){
  if(!session?.teacher)return;
+ if(background&&teacherDetailBusy())return;
  const r=await api('/hotel/api/teacher');
- if(background&&(!window.TeachingIdleSync.active()||!session?.teacher||$('#modal').open))return;
+ if(background&&(!window.TeachingIdleSync.active()||!session?.teacher||teacherDetailBusy()))return;
  // 教师正在点击或查看学生详情时，不用后台刷新替换当前页面，避免按钮和弹窗在操作中途失效。
  if(background&&window.TeachingIdleSync.within&&window.TeachingIdleSync.within(2500))return;
  net.teacherRows=r.students;net.teacherLogs=r.logs;db.assignments=r.assignments;net.lastSync=new Date().toISOString();
  if(window.refreshLearning)await refreshLearning();
+ // refreshLearning 也是异步的；期间用户可能已经打开学生详情，重绘前必须再检查一次。
+ if(background&&teacherDetailBusy())return;
  if(page==='teacherDemo'&&window.teacherDemoAutoRefresh){window.teacherDemoAutoRefresh();syncStatus('最近同步 · '+new Date().toLocaleTimeString('zh-CN')+'已更新');return;}
  const scrollY=window.scrollY;
  renderPage();
@@ -107,7 +113,7 @@ function connectEvents(){
 }
 async function refreshOnline(){
  if(!session)return;
- if(session.teacher){if(!$('#modal').open)await refreshTeacher(true);return;}
+ if(session.teacher){if(!teacherDetailBusy())await refreshTeacher(true);return;}
  await flush();
  if(!session||session.teacher)return;
  const identity=session.id;
