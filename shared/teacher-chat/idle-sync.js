@@ -37,6 +37,7 @@
   window.addEventListener('pageshow', () => { away = false; lastActivity = 0; wake(); });
   window.TeachingIdleSync = {
     active,
+    within(ms) { return Date.now() - lastActivity < ms; },
     add(run, interval) {
       const task = { run, interval, timer: null, running: false };
       tasks.add(task); schedule(task);

@@ -29,7 +29,7 @@ renderLogin=function(){classroomBase.renderLogin();if(window.teachingAuth)return
 flush=async function(){if(session&&!session.teacher&&!stageAllowed('write')&&(JSON.stringify(state())!==net.ack||net.pending.length)){pendingCopy();throw new Error('教师已暂停业务操作，待上传副本已保留；重新开放后可重试');}return classroomBase.flush();};
 save=function(){if(session&&!session.teacher&&!stageAllowed('write'))return true;return classroomBase.save();};
 shifts=function(e){if(!session?.teacher&&!stageAllowed('write','schedule')){const k=filters.week+'_'+e.id;if(state().shifts[k])return state().shifts[k];const s=state(),old=s.shifts;s.shifts={...old};try{return classroomBase.shifts(e).slice();}finally{s.shifts=old;}}return classroomBase.shifts(e);};
-modal=function(title,body,submit,label){if(session&&!session.teacher&&submit){const kind=page==='workorders'?'submit':page==='interaction'?null:'write';if(!stageAllowed(kind,classModules[page]?page:null)){toast('教师尚未开放当前阶段操作');return;}}return classroomBase.modal(title,body,submit,label);};
+modal=function(title,body,submit,label,options){if(session&&!session.teacher&&submit){const kind=page==='workorders'?'submit':page==='interaction'?null:'write';if(!stageAllowed(kind,classModules[page]?page:null)){toast('教师尚未开放当前阶段操作');return;}}return classroomBase.modal(title,body,submit,label,options);};
 renderPage=function(){
  publishTeacherChatContext();
  if(session?.teacher&&page==='classControl'){classControlPage();addTeachingFooter();return;}

@@ -54,7 +54,7 @@ render=function(){
  legacy.render();
  const accountCenter=session.demo?'/hotel/teacher':window.teachingAuth?(session.teacher?'/teacher/?next=admin':'/student/'):'/accounts/';
  const header=$('header .row');if(header)header.insertAdjacentHTML('beforeend',`${session.demo?'':'<a href="'+accountCenter+'">账号中心</a>'}<span id="syncStatus" class="badge"></span>`);
- syncStatus(session.demo?'教师演练 · 独立存档 · 自动保存':session.teacher?'最近同步 · 数据来自服务器':net.status);
+ syncStatus(session.demo?'自动保存 · 独立存档':session.teacher?'最近同步 · 数据来自服务器':net.status);
  $('#logoutBtn').onclick=async()=>{
    if(session.demo){location.href='/hotel/teacher';return;}
    if(!await askConfirm('退出当前账号？系统会先把待保存操作提交到服务器。'))return;
@@ -65,8 +65,8 @@ render=function(){
  const foot=$('.navfoot');if(foot)foot.innerHTML=session.demo?'教师演练台<br>独立存档 · 不触碰学生数据<br><br>业务日期 '+TODAY+'<br>自动保存 · 可一键重置': '联网教学实训<br>300 ROOMS / FULL SERVICE<br><br>业务日期 '+TODAY+'<br>服务器存档 · 个人独立酒店';
 };
 // 异步表单等待真实保存结果；业务表单仍复用原模块，失败操作留在待上传队列。
-modal=function(title,body,submit,label='保存'){
- legacy.modal(title,body,submit?async v=>submit(v):null,label);
+modal=function(title,body,submit,label='保存',options={}){
+ legacy.modal(title,body,submit?async v=>submit(v):null,label,options);
  if(submit){const form=$('#modalform');form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]');b.disabled=true;try{const result=await submit(Object.fromEntries(new FormData(form)));if(result!==false){await flush();$('#modal').close();}}catch(err){toast(err.message);save();}finally{if(b.isConnected)b.disabled=false;}};}
 };
 function showSyncProblem(){modal('保存状态与恢复',`<p>${esc(net.status)}</p><p>当前存档版本：${net.version}。已确认保存的内容保存在服务器；待上传内容另有本机副本。</p><div class="row"><button type="button" onclick="flush().then(()=>toast('已保存')).catch(e=>toast(e.message))">重试保存</button><button type="button" class="secondary" onclick="exportFullBackup()">下载个人完整备份</button><button type="button" class="danger" onclick="useServerCopy()">保留服务器版本</button></div><p class="muted smalltext" style="margin-top:16px">版本冲突常见于同一学号在多个页面同时修改。先下载本机备份，再选择服务器版本，可避免覆盖已保存记录。</p>`);}
@@ -82,7 +82,20 @@ teacher=function(){
  $('#content').innerHTML=title('课堂实时管理','学生操作自动入库；排行榜、任务进度和业务记录实时刷新','<button onclick="assignTask()">＋ 下发课堂任务</button><button class="secondary" onclick="exportClass()">导出班级成绩</button><button class="secondary" onclick="backupDatabase()">备份全班数据库</button><button class="secondary" onclick="changeTeacherPassword()">修改教师密码</button>')+
  `<div class="cards" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="label">已登录实训学生</div><div class="metric">${rows.length}</div></div><div class="card"><div class="label">已完成任务</div><div class="metric">${rows.reduce((a,r)=>a+Object.keys(r.results).length,0)}</div></div><div class="card"><div class="label">已保存操作</div><div class="metric">${rows.reduce((a,r)=>a+r.logCount,0)}</div></div></div><section class="card" style="margin-top:20px"><div class="row between"><h3>班级实训进度与积分</h3><span class="muted smalltext">最后更新 ${esc(net.lastSync?new Date(net.lastSync).toLocaleTimeString('zh-CN'):'连接中')}</span></div><div class="tablewrap"><table><thead><tr><th>名次</th><th>姓名 / 学号</th><th>招聘</th><th>排班</th><th>绩效</th><th>员工关系</th><th>积分</th><th>最新保存</th><th>查看</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.name)} / ${esc(r.id)}</td>${['task1','task2','task3','task4'].map(k=>`<td>${r.results[k]?'<b>'+r.results[k].score+'分</b>':'<span class="muted">'+r.progress[k].filter(Boolean).length+'/'+r.progress[k].length+'步</span>'}</td>`).join('')}<td><b>${r.score}</b></td><td>${esc(new Date(r.updated).toLocaleString('zh-CN'))}</td><td><div class="row"><button class="small" onclick="viewStudent('${r.id}')">业务与日志</button><button class="small secondary" onclick="resetStudentPassword('${r.id}')">重置密码</button></div></td></tr>`).join('')||'<tr><td colspan="9" class="empty">学生通过同一网址登录后将自动出现在这里。</td></tr>'}</tbody></table></div></section><section class="card"><h3>已下发课堂任务</h3>${db.assignments.map(a=>`<div class="notice">${esc(a.title)}<br><span class="muted smalltext">${esc(a.date)}</span></div>`).join('')}</section><section class="card"><h3>最近操作记录（200条，个人详情可查看全部）</h3>${logTable(logs)}</section>`;
 };
-async function refreshTeacher(background=false){if(!session?.teacher)return;const r=await api('/hotel/api/teacher');if(background&&(!window.TeachingIdleSync.active()||!session?.teacher||$('#modal').open))return;net.teacherRows=r.students;net.teacherLogs=r.logs;db.assignments=r.assignments;net.lastSync=new Date().toISOString();if(window.refreshLearning)await refreshLearning();if(page==='teacherDemo'&&window.teacherDemoAutoRefresh){window.teacherDemoAutoRefresh();syncStatus('最近同步 · '+new Date().toLocaleTimeString('zh-CN')+'已更新');return;}renderPage();syncStatus('最近同步 · '+new Date().toLocaleTimeString('zh-CN')+'已更新');}
+async function refreshTeacher(background=false){
+ if(!session?.teacher)return;
+ const r=await api('/hotel/api/teacher');
+ if(background&&(!window.TeachingIdleSync.active()||!session?.teacher||$('#modal').open))return;
+ // 教师正在点击或查看学生详情时，不用后台刷新替换当前页面，避免按钮和弹窗在操作中途失效。
+ if(background&&window.TeachingIdleSync.within&&window.TeachingIdleSync.within(2500))return;
+ net.teacherRows=r.students;net.teacherLogs=r.logs;db.assignments=r.assignments;net.lastSync=new Date().toISOString();
+ if(window.refreshLearning)await refreshLearning();
+ if(page==='teacherDemo'&&window.teacherDemoAutoRefresh){window.teacherDemoAutoRefresh();syncStatus('最近同步 · '+new Date().toLocaleTimeString('zh-CN')+'已更新');return;}
+ const scrollY=window.scrollY;
+ renderPage();
+ if(background)window.scrollTo(0,scrollY);
+ syncStatus('最近同步 · '+new Date().toLocaleTimeString('zh-CN')+'已更新');
+}
 viewStudent=async function(id){try{const r=await api('/hotel/api/teacher/student?id='+encodeURIComponent(id)),s=r.student.state;modal('实训详情 · '+r.student.name,`<p>学号 ${esc(id)} · 版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</p><div class="grid"><div class="notice">在册员工 ${s.employees.filter(e=>e.status!=='离职').length} 人<br>新录用 ${s.candidates.filter(c=>c.stage==='已录用').length} 人</div><div class="notice">已考核 ${Object.keys(s.performance).length} 人<br>培训报名 ${s.courses.reduce((a,c)=>a+c.members.length,0)} 人次</div></div><h3>任务成绩</h3><p>${taskDefs().map(t=>esc(t.title)+'：'+(s.taskResults[t.id]?.score??'未提交')).join(' / ')}</p><h3>最近业务动态</h3>${s.events.slice(-10).map(x=>'<p>'+esc(x)+'</p>').join('')||'<p class="muted">暂无动态</p>'}<h3>绩效面谈</h3>${Object.entries(s.performance).map(([eid,p])=>'<p>'+esc(s.employees.find(e=>e.id===eid)?.name||eid)+'：'+esc(p.score)+'分；'+esc(p.note)+'</p>').join('')||'<p class="muted">暂无记录</p>'}<h3>完整操作记录（${r.logs.length}条）</h3>${logTable(r.logs)}`);}catch(e){toast(e.message);}};
 assignTask=function(){modal('实时下发课堂任务','<label class="field">任务要求<textarea name="title" minlength="5" maxlength="1000" required></textarea></label>',async v=>{await api('/hotel/api/assignments',{method:'POST',body:JSON.stringify(v)});await refreshTeacher();toast('已推送到所有已登录学生');});};
 function resetStudentPassword(id){modal('重置学生密码 · '+id,field('新的临时密码','password','','password','required minlength="6" maxlength="128"'),async v=>{await api('/hotel/api/teacher/reset-password',{method:'POST',body:JSON.stringify({id,...v})});toast('密码已重置，请将新密码告知该学生；原登录会话已失效');});}

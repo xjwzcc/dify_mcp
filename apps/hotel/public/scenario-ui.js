@@ -23,6 +23,10 @@
   .viewertabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
   .viewertabs button{padding:6px 10px;font-size:12px}
   .viewerbody{max-height:62vh;overflow:auto}
+  /* 教师演练页整页交给 iframe，避免外层导航、标题和按钮与演练台重复。 */
+  body.demo-stage aside,body.demo-stage header{display:none!important}
+  body.demo-stage main{margin-left:0;padding:0;max-width:none;width:100%;height:100vh;overflow:hidden}
+  body.demo-stage #content{height:100vh;margin:0}
   @media(max-width:900px){.hr-grid{grid-template-columns:1fr}}
   `;
   document.head.append(style);
@@ -412,12 +416,8 @@
   // ---------- 教师课堂演练台 ----------
   window.teacherDemoPage = function(){
     if (!session.teacher) return;
-    $('#content').innerHTML = title(
-      '教学展示与演练',
-      '教师自己的课堂实操台：招聘、排班、薪酬、绩效、培训、员工关系与情景任务都在独立演练存档中完成，不读取也不修改任何学生数据；操作自动保存，可随时一键重置。',
-      '<button class="secondary" onclick="teacherDemoOpenNew()">全屏打开</button><button class="danger" onclick="teacherDemoReset()">一键重置演练</button>'
-    ) +
-      `<section class="card" style="padding:0;overflow:hidden;border-radius:12px"><div class="row between" style="padding:14px 18px;border-bottom:1px solid var(--line)"><div><b>教师独立演练存档</b><p class="muted smalltext" style="margin:4px 0 0">与学生数据完全隔离；每个操作自动保存到服务器，可随时恢复初始数据。</p></div><span class="hr-pill">自动保存 · 独立存档</span></div><iframe id="teacherDemoFrame" src="/hotel/demo?embed=1" title="教师教学演练台" style="display:block;width:100%;height:calc(100vh - 250px);min-height:720px;border:0;background:#fff"></iframe></section>`;
+    // 外层教师页不再重复标题、导航和操作按钮，整页交给同源演练台；返回与重置在演练台头部完成。
+    $('#content').innerHTML = `<iframe id="teacherDemoFrame" src="/hotel/demo?embed=1" title="教师教学演练台" style="display:block;width:100%;height:100vh;border:0;background:#fff"></iframe>`;
   };
   window.teacherDemoOpenNew = function(){ window.open('/hotel/demo?embed=1', '_blank', 'noopener'); };
   window.teacherDemoReset = async function(){
@@ -437,8 +437,7 @@
     try{
       const r = await api('/hotel/api/teacher/student?id=' + encodeURIComponent(id));
       viewer = { student: r.student, state: r.student.state, logs: r.logs, tab: 'dashboard', submissions: learning.submissions.filter(s => s.studentId === id) };
-      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><span class="muted smalltext">学生个人展示只在课堂总览中查看；教学展示与演练已改为教师自己的实操台。</span></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`);
-      const d = $('#modal'); if (d){ d.style.width = '96vw'; d.style.maxWidth = '1500px'; }
+      modal('学生工作台（只读） · ' + r.student.name + ' / ' + r.student.id, `<div class="row between"><span>版本 ${r.student.version} · ${esc(new Date(r.student.updated).toLocaleString('zh-CN'))}</span><span class="hr-pill">教师只读预览</span></div><div class="row" style="margin:10px 0"><span class="muted smalltext">学生个人展示只在课堂总览中查看；教学展示与演练已改为教师自己的实操台。</span></div>${studentViewerTabs()}<div class="viewerbody" id="studentViewerBody">${viewerBody('dashboard')}</div><details style="margin-top:18px"><summary>完整操作记录（${r.logs.length}条）</summary>${logTable(r.logs)}</details>`, null, '保存', {wide:true});
     }catch(e){ toast(e.message); }
   };
 
