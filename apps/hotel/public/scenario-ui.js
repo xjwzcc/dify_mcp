@@ -23,11 +23,19 @@
   .viewertabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
   .viewertabs button{padding:6px 10px;font-size:12px}
   .viewerbody{max-height:62vh;overflow:auto}
+  .viewerjobgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+  .viewerjob{border:1px solid var(--line,#dfe6e2);border-radius:8px;padding:12px 14px;background:#fff;min-width:0}
+  .viewerjob h3{margin:0;font-size:15px}
+  .viewerjob .viewerjob-meta{display:grid;grid-template-columns:72px 1fr;gap:3px 8px;margin:10px 0 0;font-size:12px;line-height:1.6}
+  .viewerjob .viewerjob-meta span{color:#78877e}
+  .viewerjob .viewerjob-block{margin-top:10px;padding-top:9px;border-top:1px dashed #e5e9e7;font-size:13px;line-height:1.7}
+  .viewerjob .viewerjob-block>b{display:block;margin-bottom:3px;color:#314b3f}
+  .viewerjob .viewerjob-block div{white-space:pre-wrap;word-break:break-word}
+  @media(max-width:900px){.viewerjobgrid{grid-template-columns:1fr}.hr-grid{grid-template-columns:1fr}}
   /* 教师演练页整页交给 iframe，避免外层导航、标题和按钮与演练台重复。 */
   body.demo-stage aside,body.demo-stage header{display:none!important}
   body.demo-stage main{margin-left:0;padding:0;max-width:none;width:100%;height:100vh;overflow:hidden}
   body.demo-stage #content{height:100vh;margin:0}
-  @media(max-width:900px){.hr-grid{grid-template-columns:1fr}}
   `;
   document.head.append(style);
 
@@ -382,6 +390,47 @@
   function viewerTable(rows, heads){
     return `<div class="tablewrap"><table class="hr-table"><thead><tr>${heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${heads.length}" class="empty">暂无数据</td></tr>`}</tbody></table></div>`;
   }
+  function viewerText(value, empty = '待填写') {
+    const text = String(value ?? '').trim();
+    return text ? esc(text).replace(/\n/g, '<br>') : `<span class="muted">${empty}</span>`;
+  }
+  function viewerJobCards(s) {
+    const jobs = HR.v2Jobs(s);
+    const saved = jobs.filter(j => HR.designed(j) || j.published || [j.duties, j.qualifications, j.skills, j.experience, j.education, j.salary, j.hours, j.questions].some(v => String(v || '').trim()));
+    if (!saved.length) return '<p class="muted">该学生还没有填写岗位说明书；下方进度表可以看到哪些岗位尚未设计。</p>';
+    return `<div class="viewerjobgrid">${saved.map(j => {
+      const hired = (s.candidates || []).filter(c => c.job === j.id && c.stage === '已录用').length;
+      const questions = String(j.questions || '').replace(/\r/g, '').split('\n').map(x => x.trim().replace(/^\s*(?:\d+[.、)]|[-•])\s*/, '')).filter(x => x.length >= 5);
+      return `<section class="viewerjob">
+        <div class="row between"><h3>${esc(j.title)}</h3><span class="hr-pill ${j.published ? '' : 'warn'}">${j.published ? '已发布' : '未发布'}</span></div>
+        <p class="muted smalltext" style="margin:4px 0 0">${esc(j.dept)} · ${esc(j.level)} · 计划 ${esc(j.count)} 人 · 已录用 ${hired} 人 · ${HR.designed(j) ? '<span class="hr-pill">设计完整</span>' : '<span class="hr-pill warn">设计待完善</span>'}</p>
+        <div class="viewerjob-meta">
+          <span>经验要求</span><div>${viewerText(j.experience)}</div>
+          <span>学历要求</span><div>${viewerText(j.education)}</div>
+          <span>薪酬范围</span><div>${viewerText(j.salary)}</div>
+          <span>工作时间</span><div>${viewerText(j.hours)}</div>
+        </div>
+        <div class="viewerjob-block"><b>岗位职责</b><div>${viewerText(j.duties)}</div></div>
+        <div class="viewerjob-block"><b>任职资格</b><div>${viewerText(j.qualifications)}</div></div>
+        <div class="viewerjob-block"><b>核心能力</b><div>${viewerText(j.skills)}</div></div>
+        <div class="viewerjob-block"><b>结构化面试题</b>${questions.length ? `<ol style="margin:4px 0 0;padding-left:20px">${questions.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : '<div><span class="muted">待填写</span></div>'}</div>
+        ${j.designedAt ? `<p class="smalltext muted" style="margin:8px 0 0">设计时间：${esc(new Date(j.designedAt).toLocaleString('zh-CN'))}</p>` : ''}
+      </section>`;
+    }).join('')}</div>`;
+  }
+  function viewerRelationCards(rc) {
+    const t = rc.transfer || {}, d = rc.discipline || {}, g = rc.grievance || {};
+    const cases = [
+      { title: '调岗', name: t.name || '员工', sub: `${t.fromDept || '—'} ${t.fromRole || ''} → ${t.toDept || '—'} ${t.toRole || ''}`, status: t.status, fields: [['调岗原因', t.reason], ['员工沟通记录', t.consultation], ['薪酬保护安排', t.salaryProtection], ['生效日期', t.effectiveDate], ['培训计划', t.trainingPlan]] },
+      { title: '违纪处理', name: d.name || '员工', sub: d.issue || '', status: d.status, fields: [['事实与证据', d.facts], ['既往提醒', d.priorWarnings], ['听取申辩', d.hearing], ['处理决定', d.decision], ['申诉渠道告知', d.appeal]] },
+      { title: '员工申诉', name: g.name || '员工', sub: g.issue || '', status: g.status, fields: [['调查记录', g.investigation], ['调查结论', g.finding], ['补救措施', g.remedy], ['预防措施', g.prevention]] }
+    ];
+    return `<div class="viewerjobgrid">${cases.map(x => `<section class="viewerjob">
+      <div class="row between"><h3>${esc(x.title)} · ${esc(x.name)}</h3><span class="hr-pill ${x.status === '已办理' ? '' : 'warn'}">${esc(x.status || '待办理')}</span></div>
+      <p class="muted smalltext" style="margin:4px 0 0">${viewerText(x.sub)}</p>
+      ${x.fields.map(([k, v]) => `<div class="viewerjob-block"><b>${esc(k)}</b><div>${viewerText(v)}</div></div>`).join('')}
+    </section>`).join('')}</div>`;
+  }
   function viewerBody(tab){
     const s = viewer.state, defs = taskDefs(), ownSubs = viewer.submissions || [];
     if (tab === 'dashboard') {
@@ -390,13 +439,20 @@
       return `<div class="hr-grid"><div class="card"><div class="label">在册员工</div><div class="metric">${s.employees.filter(e => e.status !== '离职').length}</div></div><div class="card"><div class="label">情景任务分</div><div class="metric">${total}/${defs.length * 100}</div></div><div class="card"><div class="label">已录用</div><div class="metric">${s.candidates.filter(c => c.stage === '已录用').length}</div></div><div class="card"><div class="label">提交 / 待批阅</div><div class="metric">${ownSubs.length} / ${ownSubs.filter(x => x.status === '待批阅').length}</div></div></div><p class="muted smalltext">最近操作：${latest ? esc(new Date(latest.time).toLocaleString('zh-CN')) + ' · ' + esc(latest.action) : '暂无记录'}；成绩与业务记录均来自学生服务器存档。</p>`;
     }
     if (tab === 'employees') return viewerTable((s.employees || []).map(e => [esc(e.name), esc(e.dept), esc(e.role), `<span class="hr-pill ${e.status === '离职' ? 'bad' : e.status === '请假' ? 'warn' : ''}">${esc(e.status)}</span>`, money(e.base), esc(e.join), esc(e.contract), `${esc(e.ot || 0)}h`, e.nightQualified === false ? '<span class="hr-pill warn">夜班未训练</span>' : '已训练']), ['员工', '部门', '岗位', '状态', '月工资', '入职', '合同到期', '加班', '夜班']);
-    if (tab === 'recruit') return viewerTable(HR.v2Jobs(s).map(j => [esc(j.title + ' · ' + j.level), esc(j.dept), HR.designed(j) ? '<span class="hr-pill">已设计</span>' : '<span class="hr-pill warn">待设计</span>', j.published ? '已发布' : '未发布', `${s.candidates.filter(c => c.job === j.id && c.stage === '已录用').length}/${j.count}`]), ['岗位', '部门', '设计', '发布', '录用']) +
-      viewerTable(s.candidates.filter(c => HR.v2Jobs(s).some(j => j.id === c.job)).map(c => [esc(c.name), esc(HR.jobById(s, c.job)?.title || ''), `${c.exp}年 / ${c.skill}`, c.score || '—', esc(c.stage), esc((c.interviewRecords || []).length + '题')]), ['候选人', '岗位', '经验/技能', '筛选', '进度', '面试']);
+    if (tab === 'recruit') {
+      const jobs = HR.v2Jobs(s);
+      return `<h3>岗位设计详情</h3><p class="smalltext muted">以下内容直接读取学生保存的岗位说明书；“待填写”表示学生尚未填写，不是教师端未加载。</p>${viewerJobCards(s)}<h3 style="margin-top:18px">招聘进度与候选人</h3>` +
+        viewerTable(jobs.map(j => [esc(j.title + ' · ' + j.level), esc(j.dept), HR.designed(j) ? '<span class="hr-pill">已设计</span>' : '<span class="hr-pill warn">待设计</span>', j.published ? '已发布' : '未发布', `${s.candidates.filter(c => c.job === j.id && c.stage === '已录用').length}/${j.count}`]), ['岗位', '部门', '设计', '发布', '录用']) +
+        viewerTable(s.candidates.filter(c => jobs.some(j => j.id === c.job)).map(c => [esc(c.name), esc(HR.jobById(s, c.job)?.title || ''), `${c.exp}年 / ${c.skill}`, c.score || '—', esc(c.stage), esc((c.interviewRecords || []).length + '题')]), ['候选人', '岗位', '经验/技能', '筛选', '进度', '面试']);
+    }
     if (tab === 'schedule') return viewerTable(s.employees.filter(e => e.status !== '离职').slice(0, 80).map(e => { const a = s.shifts['2026-10-19_' + e.id] || []; return [esc(e.name) + '<br><small class="muted">' + esc(e.dept) + '</small>', esc(e.status), ...a, e.ot + 'h']; }), ['员工', '状态', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '加班']) + '<p class="smalltext muted">仅展示保存的 2026-10-19 周班表，最多80人；与学生端排班页使用同一份周班表数据。</p>';
     if (tab === 'payroll') return viewerTable((s.payrollCases || []).map(c => { const r = (s.payrollReviews || {})[c.employeeId]; return [esc(c.name), esc(c.role), money(c.expected.gross), r ? money(r.gross) : '待复核', money(c.expected.net), r ? money(r.net) : '待复核', r ? '<span class="hr-pill">已复核</span>' : '<span class="hr-pill warn">待复核</span>']; }), ['员工', '岗位', '系统应发', '学生应发', '系统实发', '学生实发', '状态']);
     if (tab === 'performance') return viewerTable(Object.entries(s.performance).map(([id, r]) => [esc(s.employees.find(e => e.id === id)?.name || id), r.score, esc(r.kpis.map(k => k.name + ' ' + k.weight + '%/' + k.score).join('；')), esc(r.cause), esc(r.action), esc(r.review)]), ['员工', '综合分', 'KPI', '原因', '改进', '复盘']) + `<p class="smalltext muted">客房部校准：${esc(JSON.stringify(s.performanceCalibration?.客房部 || {}, null, 0))}</p>`;
-    if (tab === 'training') return viewerTable(Object.keys(HR.REQUIRED_TRAINING).map(k => [esc(k), (s.trainingPlan?.[k] || []).map(id => { const x = (s.trainingCatalog || []).find(c => c.id === id); return esc(x ? x.title : id); }).join('<br>') || '<span class="muted">待配置</span>']), ['岗位—职级', '已配置课程']) + `<p class="smalltext muted">课程报名：${(s.courses || []).map(c => c.title + ' ' + c.members.length + '人').join('；')}</p>`;
-    if (tab === 'relations') { const rc = s.relationCases || {}; return viewerTable((s.contractReviews || []).map(x => [esc(x.name), esc(x.role), esc(x.contract), esc(x.decision || '待评估'), esc(x.reason || '')]), ['员工', '岗位', '到期', '结论', '依据']) + `<p>调岗：${esc(rc.transfer?.status || '待办理')} · 违纪：${esc(rc.discipline?.status || '待办理')} · 申诉：${esc(rc.grievance?.status || '待办理')} · 离职：${esc(s.employees.find(e => e.id === 'E0011')?.exitStep ?? 0)}/4</p>`; }
+    if (tab === 'training') return viewerTable(Object.keys(HR.REQUIRED_TRAINING).map(k => [esc(k), (s.trainingPlan?.[k] || []).map(id => { const x = (s.trainingCatalog || []).find(c => c.id === id); return x ? esc(x.title) + `<br><small class="muted">${esc(x.hours)}h · ${esc(x.focus)}</small>` : esc(id); }).join('<br>') || '<span class="muted">待配置</span>']), ['岗位—职级', '已配置课程']) + `<p class="smalltext muted">课程报名：${(s.courses || []).map(c => c.title + ' ' + c.members.length + '人').join('；')}</p>`;
+    if (tab === 'relations') {
+      const rc = s.relationCases || {};
+      return `<h3>合同到期评估</h3>` + viewerTable((s.contractReviews || []).map(x => [esc(x.name), esc(x.role), esc(x.contract), esc(x.decision || '待评估'), esc(x.reason || '')]), ['员工', '岗位', '到期', '结论', '依据']) + `<h3 style="margin-top:18px">员工关系处理详情</h3>` + viewerRelationCards(rc) + `<p class="smalltext muted">离职办理：${esc(s.employees.find(e => e.id === 'E0011')?.exitStep ?? 0)}/4 步</p>`;
+    }
     if (tab === 'tasks') {
       const rows = defs.map(t => { const p = HR.evaluate(s, t.id); const result = (s.taskResults || {})[t.id]; return [esc(t.title), `${p.checks.filter(Boolean).length}/${p.checks.length}步`, result ? `${esc(result.score)}分` : '未提交', p.checks.map((x, i) => `${x ? '✓' : '○'} ${esc(t.steps[i])}`).join('<br>')]; });
       return viewerTable(rows, ['情景任务', '步骤', '成绩', '步骤明细']) + `<h3 style="margin-top:16px">教师情景任务提交</h3>` + viewerTable(ownSubs.map(x => [esc((learning.orders.find(o => o.id === x.orderId) || {}).title || x.orderId), esc(x.status), x.score == null ? '待评' : esc(x.score), esc(x.feedback || '')]), ['任务', '状态', '分数', '教师反馈']);
