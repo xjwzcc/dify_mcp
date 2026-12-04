@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VoiceCare 客服试用</title>
+    <link rel="stylesheet" href="./style.css">
+    <script defer src="./chat.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="name">VoiceCare</p>
+        <h1>客服试用</h1>
+        <p>试问退货、退款、物流等常见问题。请勿输入订单号、手机号等个人信息。</p>
+      </header>
+      <form id="activate">
+        <label for="code">试用激活码</label>
+        <div class="controls">
+          <input id="code" type="password" autocomplete="off" spellcheck="false" required maxlength="43">
+          <button>激活</button>
+        </div>
+        <p class="hint">每个激活码可用一次，请向试用负责人领取。</p>
+      </form>
+      <section id="chat" aria-label="客服对话" hidden>
+        <div class="actions"><button id="reset" type="button">新对话</button></div>
+        <div id="messages" role="log" aria-label="消息" tabindex="0"></div>
+        <form id="send">
+          <label for="message">你的问题</label>
+          <div class="controls">
+            <input id="message" placeholder="例如，如何申请退货？" required maxlength="2000" autocomplete="off">
+            <button id="send-button">发送</button>
+          </div>
+        </form>
+      </section>
+      <p id="status" role="status" aria-atomic="true"></p>
+    </main>
+  </body>
+</html>
