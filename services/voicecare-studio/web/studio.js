@@ -65,7 +65,7 @@ publish.addEventListener('click', async () => {
   status.textContent = '正在发布…';
   try {
     setActive(await request('publish', { id: verified.id }));
-    status.textContent = '发布成功，网页和 APK 的新提问已切换。';
+    status.textContent = '发布成功，新提问将使用此版本。';
   } catch (error) { status.textContent = error.message; }
   finally { verified = null; setBusy(false); }
 });
