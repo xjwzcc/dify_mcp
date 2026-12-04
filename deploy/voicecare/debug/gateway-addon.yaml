@@ -1,0 +1,14 @@
+# Merge last in the existing VoiceCare gateway Compose configuration.
+services:
+  voicecare-gateway:
+    env_file: ${VOICECARE_RUNTIME_DIR:?Set VOICECARE_RUNTIME_DIR}/studio-relay.env
+    environment:
+      LANGFLOW_BASE_URL: http://voicecare-studio-relay:18082/voicecare-live
+    networks:
+      default: {}
+      app-relay: {}
+
+networks:
+  app-relay:
+    external: true
+    name: voicecare-app-relay

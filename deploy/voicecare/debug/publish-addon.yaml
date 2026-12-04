@@ -1,0 +1,31 @@
+# Merge with debug/compose.yaml. The existing Langflow service remains the only runtime.
+services:
+  studio:
+    build: ../../../services/voicecare-studio
+    env_file: ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/studio.env
+    environment:
+      STUDIO_LANGFLOW_URL: http://langflow:7860
+    ports:
+      - "127.0.0.1:18082:18082"
+    volumes:
+      - studio-data:/data
+    networks:
+      default: {}
+      app-relay:
+        aliases: [voicecare-studio-relay]
+    mem_limit: 128m
+    memswap_limit: 128m
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  app-relay:
+    external: true
+    name: voicecare-app-relay
+
+volumes:
+  studio-data:

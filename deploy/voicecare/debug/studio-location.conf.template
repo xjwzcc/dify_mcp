@@ -1,0 +1,14 @@
+# Include inside the authenticated www.shixunlab.cc HTTPS vhost.
+location = /voicecare-studio { return 308 /voicecare-studio/; }
+location ^~ /voicecare-studio/ {
+    auth_basic "VoiceCare Studio";
+    auth_basic_user_file /etc/nginx/voicecare-app-publisher.htpasswd;
+    proxy_set_header X-VoiceCare-Editor $remote_user;
+    proxy_set_header X-VoiceCare-Proxy-Key STUDIO_PROXY_SECRET;
+    proxy_set_header Authorization "";
+    client_max_body_size 16k;
+    proxy_read_timeout 50s;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    proxy_pass http://127.0.0.1:18082;
+}
