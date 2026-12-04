@@ -1,0 +1,54 @@
+name: voicecare-pilot
+
+services:
+  langflow:
+    image: langflowai/langflow:1.13.5@sha256:9d27b8a0020b9220185abf1d521213616d0aef8fae6cc79dafbcd0fa93fead9e
+    command: [python, -m, uvicorn, "langflow.main:setup_app", --factory, --host, "0.0.0.0", --port, "7860", --workers, "1"]
+    env_file: ${VOICECARE_RUNTIME_DIR:-./runtime}/langflow.env
+    environment:
+      LANGFLOW_AUTO_LOGIN: "false"
+      LANGFLOW_CONFIG_DIR: /app/data
+      LANGFLOW_WORKERS: "1"
+      LANGFLOW_DO_NOT_TRACK: "true"
+      LANGFLOW_LAZY_LOAD_COMPONENTS: "true"
+      LANGFLOW_CREATE_STARTER_PROJECTS: "false"
+    ports:
+      - "127.0.0.1:${VOICECARE_LANGFLOW_PORT:-17860}:7860"
+    volumes:
+      - langflow-data:/app/data
+      - ./pilot:/app/pilot:ro
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  voicecare-gateway:
+    profiles: [gateway]
+    build: ../../services/voicecare
+    env_file: ${VOICECARE_RUNTIME_DIR:-./runtime}/gateway.env
+    environment:
+      LANGFLOW_BASE_URL: http://langflow:7860
+    ports:
+      - "127.0.0.1:${VOICECARE_GATEWAY_PORT:-18081}:18081"
+    volumes:
+      - gateway-data:/data
+    mem_limit: 128m
+    memswap_limit: 128m
+    depends_on:
+      - langflow
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:18081/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  langflow-data:
+  gateway-data:

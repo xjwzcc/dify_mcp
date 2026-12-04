@@ -1,0 +1,32 @@
+[
+  {
+    "keywords": ["如何申请退货", "发起退货", "在哪申请退货", "退货办理入口"],
+    "answer": "打开原购买平台的订单详情，进入售后申请，选择要退回的商品，再按页面提示提交。是否符合退货条件，请查看该订单适用的政策。",
+    "source": "https://www.apple.com.cn/shop/help/returns_refund"
+  },
+  {
+    "keywords": ["查看物流", "查询物流", "物流入口", "包裹追踪"],
+    "answer": "商品发货后，可在原购买平台的订单详情里查看物流。如果订单分成多个包裹，请分别查看每个包裹的物流记录。",
+    "source": "https://www.apple.com.cn/shop/help/shipping_delivery"
+  },
+  {
+    "keywords": ["怎么取消订单", "如何取消订单", "取消订单入口"],
+    "answer": "打开原购买平台的订单详情。如果页面提供取消入口，可以按提示提交，之后回到订单页确认结果。若商品已在准备发货或已经发货，请按平台提示办理或联系官方客服。",
+    "source": "https://www.apple.com.cn/shop/help/viewing_changing_orders"
+  },
+  {
+    "keywords": ["更改收货地址", "修改收货地址", "换个送货地址", "地址填错"],
+    "answer": "在原购买平台打开订单详情，查看还能否编辑收货地址。如果没有编辑入口，请联系平台官方客服确认。请在平台页面修改地址。",
+    "source": "https://www.apple.com.cn/shop/help/viewing_changing_orders"
+  },
+  {
+    "keywords": ["退款从哪里退回", "退款退到哪里", "退回到哪个账户", "退款走哪个账户"],
+    "answer": "请打开原购买平台的售后详情，核对页面显示的退款去向。能否原路退回、何时到账，以这笔订单的处理结果和支付机构记录为准。",
+    "source": "https://www.apple.com.cn/shop/help/returns_refund"
+  },
+  {
+    "keywords": ["付款中断", "付款没完成", "支付没完成", "订单怎么重新付款"],
+    "answer": "先回原购买平台核对订单的付款状态。如果仍显示待付款且有继续付款入口，可以从订单页操作。如果已经扣款，可先核对支付记录，再通过官方客服确认。",
+    "source": "https://www.apple.com.cn/cn/shop/help/payments"
+  }
+]
