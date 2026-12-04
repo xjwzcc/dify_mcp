@@ -14,7 +14,7 @@ header { padding: 0 .25rem 1.5rem 1.15rem; border-left: .3rem solid var(--teal);
 header p { margin: 0; color: #405b60; line-height: 1.65; }
 header .name { color: var(--teal); font-weight: 750; }
 h1 { margin: .25rem 0 .5rem; font-size: clamp(2rem, 6vw, 3rem); }
-#activate, #chat { margin-top: 1rem; padding: clamp(.85rem, 4vw, 1.5rem); background: #fff; border: 1px solid var(--border); border-radius: .65rem; }
+#chat { margin-top: 1rem; padding: clamp(.85rem, 4vw, 1.5rem); background: #fff; border: 1px solid var(--border); border-radius: .65rem; }
 label { display: block; margin-bottom: .5rem; font-weight: 650; }
 .controls { display: flex; gap: .5rem; }
 input, button { min-height: 2.85rem; padding: .5rem .75rem; font: inherit; border-radius: .35rem; }
@@ -22,7 +22,6 @@ input { min-width: 0; flex: 1; border: 1px solid var(--border); }
 button { cursor: pointer; color: #fff; background: var(--teal); border: 1px solid var(--teal); white-space: nowrap; }
 button:disabled { opacity: .65; cursor: wait; }
 button:focus-visible, input:focus-visible, #messages:focus-visible { outline: .2rem solid #105c97; outline-offset: .15rem; }
-.hint { margin: .85rem 0 0; color: #405b60; font-size: .92rem; }
 .actions { display: flex; justify-content: flex-end; }
 #reset { color: var(--teal); background: #fff; }
 #messages { display: grid; gap: .65rem; min-height: 8rem; max-height: 52vh; overflow-y: auto; margin: .75rem 0 1.25rem; padding: .25rem; }

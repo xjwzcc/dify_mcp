@@ -83,6 +83,10 @@ function createGateway(config, store) {
   return createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, async (req, res) => {
     try {
       if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, { ok: true });
+      if (config.guestAccess && req.method === 'POST' && req.url === '/api/v1/guest') {
+        await readJson(req);
+        return json(res, 201, store.createDevice());
+      }
       if (req.method === 'POST' && req.url === '/api/v1/activate') {
         const { activationCode } = await readJson(req);
         const device = typeof activationCode === 'string' && SECRET.test(activationCode) && store.activate(activationCode);
@@ -135,6 +139,7 @@ function loadConfig(env) {
   base.pathname = `${base.pathname.replace(/\/+$/, '')}/api/v1/run/${env.LANGFLOW_FLOW_ID}`;
   return {
     langflowKey, chatUrl: base, host: env.VOICECARE_HOST || '127.0.0.1',
+    guestAccess: env.VOICECARE_GUEST_ACCESS === 'true',
     port: boundedInteger(env.VOICECARE_PORT, 18081, 1, 65_535),
     timeoutMs: boundedInteger(env.VOICECARE_TIMEOUT_MS, 45_000, 1_000, 55_000),
     rateLimit: boundedInteger(env.VOICECARE_RATE_LIMIT, 12, 1, 60),

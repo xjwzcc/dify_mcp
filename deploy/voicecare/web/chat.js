@@ -1,8 +1,5 @@
 'use strict';
 
-const activate = document.querySelector('#activate');
-const code = document.querySelector('#code');
-const chat = document.querySelector('#chat');
 const send = document.querySelector('#send');
 const message = document.querySelector('#message');
 const sendButton = document.querySelector('#send-button');
@@ -15,17 +12,11 @@ let sessionId = null;
 let pending = null;
 
 const errors = {
-  invalid_activation_code: '激活码无效、已使用或已过期，请领取新码。',
-  invalid_device_token: '试用权限已失效，请使用新激活码。',
+  invalid_device_token: '连接已失效，请重新发送。',
   request_in_progress: '上一条问题仍在处理，请稍后重试。',
   rate_limited: '提问太频繁，请稍等片刻。',
   upstream_outcome_unknown: '客服响应超时，请开启新对话后再试。',
 };
-
-function displayMode() {
-  activate.hidden = Boolean(token);
-  chat.hidden = !token;
-}
 
 async function post(path, body, deviceToken) {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
@@ -37,6 +28,15 @@ async function post(path, body, deviceToken) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
   return data;
+}
+
+async function guestToken() {
+  if (!token) {
+    const guest = await post('guest', {});
+    token = guest.deviceToken;
+    sessionStorage.setItem(tokenKey, token);
+  }
+  return token;
 }
 
 function showMessage(author, value, own = false) {
@@ -59,32 +59,6 @@ function newConversation() {
   showMessage('VoiceCare', '你好，有什么可以帮你？');
 }
 
-activate.addEventListener('submit', async event => {
-  event.preventDefault();
-  const button = activate.querySelector('button');
-  if (button.disabled) return;
-  const activationCode = code.value.trim();
-  if (!/^[\w-]{43}$/.test(activationCode)) {
-    status.textContent = errors.invalid_activation_code;
-    return;
-  }
-  button.disabled = true;
-  status.textContent = '正在激活…';
-  try {
-    const device = await post('activate', { activationCode });
-    sessionStorage.setItem(tokenKey, device.deviceToken);
-    token = device.deviceToken;
-    code.value = '';
-    newConversation();
-    displayMode();
-    message.focus();
-  } catch (error) {
-    status.textContent = errors[error.message] || '连接失败，请稍后重试。';
-  } finally {
-    button.disabled = false;
-  }
-});
-
 send.addEventListener('submit', async event => {
   event.preventDefault();
   const text = message.value.trim();
@@ -96,7 +70,7 @@ send.addEventListener('submit', async event => {
   sendButton.disabled = reset.disabled = message.disabled = true;
   status.textContent = '客服正在回复…';
   try {
-    const reply = await post('chat', pending, token);
+    const reply = await post('chat', pending, await guestToken());
     sessionId = reply.sessionId;
     pending = null;
     message.value = '';
@@ -109,13 +83,12 @@ send.addEventListener('submit', async event => {
       sessionStorage.removeItem(tokenKey);
       token = null;
       newConversation();
-      displayMode();
-      code.focus();
+      message.value = text;
     }
     status.textContent = errors[error.message] || '暂时无法连接客服，请重试。';
   } finally {
     sendButton.disabled = reset.disabled = message.disabled = false;
-    if (token) message.focus();
+    message.focus();
   }
 });
 
@@ -125,4 +98,3 @@ reset.addEventListener('click', () => {
 });
 
 newConversation();
-displayMode();

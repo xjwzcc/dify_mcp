@@ -18,7 +18,7 @@ async function listen(t, server) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function setup(t, respond) {
+async function setup(t, respond, env = {}) {
   const upstreamKey = randomUUID();
   const flowId = randomUUID();
   const calls = [];
@@ -33,7 +33,7 @@ async function setup(t, respond) {
   const path = join(directory, 'gateway.sqlite');
   const store = openStore(path);
   const config = loadConfig({ LANGFLOW_BASE_URL: `${upstream}/`, LANGFLOW_API_KEY: upstreamKey,
-    LANGFLOW_FLOW_ID: flowId, VOICECARE_TIMEOUT_MS: '1000' });
+    LANGFLOW_FLOW_ID: flowId, VOICECARE_TIMEOUT_MS: '1000', ...env });
   const base = await listen(t, createGateway(config, store));
   t.after(() => {
     store.close();
@@ -65,6 +65,7 @@ test('VoiceCare activates a device, keeps its Langflow session and replays a req
   });
   const { deviceId, deviceToken } = await activate();
   const other = await activate();
+  assert.equal((await post('/api/v1/guest', {})).status, 404);
   const first = { message: '  能退吗？ ', sessionId: null, requestId: randomUUID() };
   assert.equal((await post('/api/v1/chat', first)).status, 401);
   const reply = await post('/api/v1/chat', first, deviceToken);
@@ -89,6 +90,26 @@ test('VoiceCare activates a device, keeps its Langflow session and replays a req
 
   assert.equal(store.revoke(deviceId), true);
   assert.equal((await post('/api/v1/chat', second, deviceToken)).status, 401);
+});
+
+test('open guest access issues isolated tokens without an activation code', async t => {
+  const { calls, post } = await setup(t, (_req, res, body) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ session_id: body.session_id, outputs: [{ outputs: [{
+      results: { message: { text: '试用答复' } },
+    }] }] }));
+  }, { VOICECARE_GUEST_ACCESS: 'true' });
+  const first = await post('/api/v1/guest', {});
+  const other = await post('/api/v1/guest', {});
+  assert.equal(first.status, 201);
+  assert.equal(other.status, 201);
+  assert.notEqual(first.body.deviceToken, other.body.deviceToken);
+  const request = { message: '退款怎么查？', requestId: randomUUID() };
+  const reply = await post('/api/v1/chat', request, first.body.deviceToken);
+  assert.equal(reply.status, 200);
+  assert.deepEqual(await post('/api/v1/chat', request, first.body.deviceToken), reply);
+  assert.equal((await post('/api/v1/chat', { ...request, sessionId: reply.body.sessionId }, other.body.deviceToken)).status, 404);
+  assert.equal(calls.length, 1);
 });
 
 test('a duplicate in flight and a retry after a gateway timeout produce only one upstream request', async t => {

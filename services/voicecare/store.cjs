@@ -52,8 +52,16 @@ function openStore(path) {
     }
   }
 
+  function createDevice() {
+    const deviceId = randomUUID();
+    const deviceToken = secret();
+    db.prepare('INSERT INTO devices (id, token_hash) VALUES (?, ?)').run(deviceId, digest(deviceToken));
+    return { deviceId, deviceToken };
+  }
+
   return {
     close: () => db.close(),
+    createDevice,
     issueCode(saveCode, now = Date.now()) {
       const code = secret();
       transaction(() => {
@@ -66,10 +74,7 @@ function openStore(path) {
       return transaction(() => {
         const used = db.prepare('DELETE FROM activation_codes WHERE code_hash = ? AND expires_at > ?').run(digest(code), now);
         if (!used.changes) return null;
-        const deviceId = randomUUID();
-        const deviceToken = secret();
-        db.prepare('INSERT INTO devices (id, token_hash) VALUES (?, ?)').run(deviceId, digest(deviceToken));
-        return { deviceId, deviceToken };
+        return createDevice();
       });
     },
     deviceForToken(token) {
