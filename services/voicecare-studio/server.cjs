@@ -1,0 +1,190 @@
+'use strict';
+
+const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
+const { readFileSync, writeFileSync, renameSync } = require('node:fs');
+const { createServer } = require('node:http');
+const { join } = require('node:path');
+
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
+const inputLimit = 16_384;
+const verificationLifetime = 60 * 60 * 1000;
+
+class RequestError extends Error {
+  constructor(status, code) { super(code); this.status = status; }
+}
+
+function equalSecret(value, expected) {
+  const hash = secret => createHash('sha256').update(secret).digest();
+  return typeof value === 'string' && timingSafeEqual(hash(value), hash(expected));
+}
+
+function textField(value, limit = 2000) {
+  if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new RequestError(400, 'invalid_input');
+  return value.trim();
+}
+
+async function readBody(req) {
+  if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new RequestError(415, 'json_required');
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > inputLimit) throw new RequestError(413, 'request_too_large');
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks));
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch { /* Normalize invalid JSON to the same error as non-object JSON. */ }
+  throw new RequestError(400, 'invalid_input');
+}
+
+function json(res, status, payload) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(payload));
+}
+
+function graphHash(graph) {
+  if (!Array.isArray(graph?.nodes) || !graph.nodes.length || !Array.isArray(graph.edges)) throw new RequestError(422, 'invalid_graph');
+  const serialized = JSON.stringify(graph, (_key, value) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    }
+    return value;
+  });
+  return createHash('sha256').update(serialized).digest('hex');
+}
+
+function openState(path) {
+  let current = { active: null, previous: null, verified: null };
+  try { current = JSON.parse(readFileSync(path, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  for (const release of Object.values(current)) {
+    if (release !== null && !UUID.test(release?.id)) throw new Error('Invalid saved release state');
+  }
+  return {
+    get: () => current,
+    save(next) {
+      const temporary = `${path}.new`;
+      writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
+      renameSync(temporary, path);
+      current = next;
+    },
+  };
+}
+
+function createStudio(config, state) {
+  const assets = new Map([
+    ['/voicecare-studio/', ['index.html', 'text/html']],
+    ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
+    ['/voicecare-studio/style.css', ['style.css', 'text/css']],
+  ].map(([route, [file, type]]) => [route, [readFileSync(join(__dirname, 'web', file)), type]]));
+  let checking = false;
+
+  async function langflow(route, key, payload, timeout = 40_000) {
+    try {
+      const response = await fetch(`${config.langflow}/api/v1/${route}`, {
+        method: payload === undefined ? 'GET' : 'POST',
+        headers: { 'x-api-key': key, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: payload === undefined ? undefined : JSON.stringify(payload),
+        signal: AbortSignal.timeout(timeout), redirect: 'error',
+      });
+      if (!response.ok) { await response.body?.cancel(); throw new Error('Langflow request failed'); }
+      return await response.json();
+    } catch { throw new RequestError(502, 'langflow_error'); }
+  }
+
+  async function run(id, input) {
+    const result = await langflow(`run/${id}`, config.releaseKey, input);
+    const answers = result.outputs?.flatMap(group => group.outputs || [])
+      .map(output => output.results?.message?.text).filter(value => typeof value === 'string' && value.trim());
+    if (result.session_id !== input.session_id || answers?.length !== 1) throw new RequestError(502, 'invalid_flow_reply');
+    return answers[0];
+  }
+
+  return createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
+    try {
+      const route = req.url;
+      if (req.method === 'GET' && route === '/healthz') return json(res, 200, { ok: true });
+      if (req.method === 'POST' && route === `/voicecare-live/api/v1/run/${config.routeId}`) {
+        if (!equalSecret(req.headers['x-api-key'], config.relayKey)) throw new RequestError(401, 'relay_key_required');
+        const active = state.get().active;
+        if (!active) throw new RequestError(503, 'no_release');
+        const input = await readBody(req);
+        if (typeof input.session_id !== 'string' || !UUID.test(input.session_id)) throw new RequestError(400, 'invalid_input');
+        const answer = await run(active.id, { input_value: textField(input.input_value), input_type: 'chat',
+          output_type: 'chat', session_id: input.session_id });
+        return json(res, 200, { session_id: input.session_id, outputs: [{ outputs: [{ results: { message: { text: answer } } }] }] });
+      }
+      if (!route.startsWith('/voicecare-studio/')) throw new RequestError(404, 'not_found');
+      if (req.headers['x-voicecare-editor'] !== config.editor ||
+          !equalSecret(req.headers['x-voicecare-proxy-key'], config.proxyKey)) throw new RequestError(401, 'editor_required');
+      const asset = assets.get(route);
+      if (req.method === 'GET' && asset) {
+        res.writeHead(200, { 'Content-Type': `${asset[1]}; charset=utf-8`, 'Cache-Control': 'no-store' });
+        return res.end(asset[0]);
+      }
+      if (req.method === 'GET' && route === '/voicecare-studio/api/status') {
+        return json(res, 200, { draft: `/flow/${config.draftId}`, ...state.get() });
+      }
+      if (req.method !== 'POST' || !['/voicecare-studio/api/check', '/voicecare-studio/api/publish'].includes(route)) {
+        throw new RequestError(404, 'not_found');
+      }
+      if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+      const input = await readBody(req);
+      if (checking) throw new RequestError(409, 'operation_in_progress');
+      checking = true;
+      try {
+        const current = state.get();
+        if (route.endsWith('/publish') && current.active && input.id === current.active.id) return json(res, 200, current.active);
+        const draft = await langflow(`flows/${config.draftId}`, config.draftKey);
+        const digest = graphHash(draft.data);
+        if (draft.id !== config.draftId || draft.locked) throw new RequestError(422, 'invalid_draft');
+        if (route.endsWith('/publish')) {
+          const release = current.verified;
+          if (!release || release.id !== input.id || release.digest !== digest || Date.now() - release.time > verificationLifetime) {
+            throw new RequestError(409, 'draft_needs_check');
+          }
+          const snapshot = await langflow(`flows/${release.id}`, config.releaseKey);
+          if (!snapshot.locked || graphHash(snapshot.data) !== digest) throw new RequestError(409, 'draft_needs_check');
+          const active = { ...release, publishedAt: Date.now() };
+          state.save({ active, previous: current.active, verified: null });
+          return json(res, 200, active);
+        }
+        const question = textField(input.question);
+        const expected = textField(input.expected, 500);
+        // A previous successful check may be reused for the same snapshot, never for a changed draft.
+        let snapshot = current.verified?.digest === digest ? await langflow(`flows/${current.verified.id}`, config.releaseKey) : null;
+        if (!snapshot) {
+          snapshot = await langflow('flows/', config.releaseKey, { name: `VoiceCare ${new Date().toISOString()} ${randomUUID()}`,
+            description: draft.description || '', data: draft.data, locked: true });
+        }
+        if (!UUID.test(snapshot.id) || !snapshot.locked || graphHash(snapshot.data) !== digest) throw new RequestError(422, 'invalid_snapshot');
+        state.save({ ...current, verified: null });
+        const answer = await run(snapshot.id, { input_value: question, input_type: 'chat', output_type: 'chat', session_id: randomUUID() });
+        const release = answer.includes(expected) ? { id: snapshot.id, digest, time: Date.now() } : null;
+        if (release) state.save({ ...current, verified: release });
+        return json(res, 200, { answer, release });
+      } finally { checking = false; }
+    } catch (error) {
+      req.resume();
+      if (error instanceof RequestError) return json(res, error.status, { error: error.message });
+      console.error('VoiceCare Studio request failed', error.code || error.name);
+      return json(res, 500, { error: 'internal_error' });
+    }
+  });
+}
+
+if (require.main === module) {
+  const env = process.env;
+  const config = { langflow: env.STUDIO_LANGFLOW_URL?.replace(/\/$/, ''), origin: env.STUDIO_ORIGIN,
+    editor: env.STUDIO_EDITOR, draftId: env.STUDIO_DRAFT_ID, draftKey: env.STUDIO_DRAFT_KEY,
+    releaseKey: env.STUDIO_RELEASE_KEY, relayKey: env.STUDIO_RELAY_KEY, routeId: env.STUDIO_ROUTE_ID,
+    proxyKey: env.STUDIO_PROXY_KEY };
+  if (Object.values(config).some(value => !value) || !UUID.test(config.draftId) || !UUID.test(config.routeId) ||
+      !config.origin.startsWith('https://') || config.relayKey.length < 32 || config.proxyKey.length < 32) {
+    throw new Error('Incomplete Studio configuration');
+  }
+  createStudio(config, openState(env.STUDIO_STATE_FILE || '/data/releases.json')).listen(18082, '0.0.0.0');
+}
+
+module.exports = { createStudio, openState };

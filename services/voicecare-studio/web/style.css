@@ -1,0 +1,19 @@
+:root { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #16343a; background: #f2f7f6; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(44rem, 100% - 2rem); margin: clamp(1.5rem, 7vw, 5rem) auto; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1.4rem; border-bottom: 2px solid #0a5c55; padding-bottom: .8rem; }
+h1, h2 { margin: 0 0 .4rem; }
+h1 { font-size: clamp(1.45rem, 4vw, 2rem); }
+h2 { font-size: 1.08rem; }
+a { color: #07564f; }
+form, section { margin: 1rem 0; padding: 1rem; background: #fff; border: 1px solid #7b9d98; border-radius: .45rem; }
+label { display: block; margin: .8rem 0 .35rem; font-weight: 600; }
+textarea, input, button { font: inherit; padding: .65rem .8rem; border-radius: .3rem; }
+textarea, input { display: block; width: 100%; border: 1px solid #6d8b87; }
+textarea { resize: vertical; }
+button { margin-top: .8rem; border: 1px solid #07564f; color: #fff; background: #07564f; cursor: pointer; }
+button:disabled { opacity: .58; cursor: default; }
+:focus-visible { outline: 3px solid #155d96; outline-offset: 2px; }
+#answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+#active { overflow-wrap: anywhere; }

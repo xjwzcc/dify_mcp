@@ -1,0 +1,53 @@
+# This file belongs in nginx's http context. Replace the uppercase host and certificate placeholders.
+limit_req_zone $binary_remote_addr zone=voicecare_studio_login:1m rate=12r/m;
+limit_conn_zone $server_name zone=voicecare_studio_relay:1m;
+
+server {
+    listen 80;
+    server_name STUDIO_HOST;
+    return 301 https://STUDIO_HOST$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name STUDIO_HOST;
+    ssl_certificate STUDIO_CERTIFICATE;
+    ssl_certificate_key STUDIO_CERTIFICATE_KEY;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+
+    location = /voicecare-studio { return 308 /voicecare-studio/; }
+    location ^~ /voicecare-studio/ {
+        auth_basic "VoiceCare Studio";
+        auth_basic_user_file /etc/nginx/voicecare-studio.htpasswd;
+        proxy_set_header X-VoiceCare-Editor $remote_user;
+        proxy_set_header X-VoiceCare-Proxy-Key STUDIO_PROXY_SECRET;
+        proxy_set_header Authorization "";
+        client_max_body_size 16k;
+        proxy_read_timeout 50s;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+        proxy_pass http://127.0.0.1:18082;
+    }
+    location ^~ /voicecare-live/ {
+        client_max_body_size 16k;
+        limit_conn voicecare_studio_relay 3;
+        limit_conn_status 429;
+        proxy_read_timeout 43s;
+        proxy_pass http://127.0.0.1:18082;
+    }
+    location = /api/v1/users { return 404; }
+    location = /api/v1/users/ { return 404; }
+    location = /api/v1/login {
+        limit_req zone=voicecare_studio_login burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:17863;
+    }
+    location / {
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        proxy_pass http://127.0.0.1:17863;
+    }
+}

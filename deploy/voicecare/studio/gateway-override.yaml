@@ -1,0 +1,5 @@
+services:
+  voicecare-gateway:
+    env_file: ${VOICECARE_RUNTIME_DIR:?Set VOICECARE_RUNTIME_DIR}/studio-relay.env
+    environment:
+      LANGFLOW_BASE_URL: ${VOICECARE_STUDIO_RELAY_URL:?Set VOICECARE_STUDIO_RELAY_URL}

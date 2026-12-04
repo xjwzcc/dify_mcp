@@ -1,0 +1,50 @@
+name: voicecare-studio
+
+services:
+  langflow:
+    build:
+      context: ..
+      dockerfile: studio/Langflow.Dockerfile
+    command: [python, -m, uvicorn, "langflow.main:setup_app", --factory, --host, "0.0.0.0", --port, "7860", --workers, "1"]
+    env_file: ${STUDIO_RUNTIME_DIR:?Set STUDIO_RUNTIME_DIR}/langflow.env
+    environment:
+      LANGFLOW_AUTO_LOGIN: "false"
+      LANGFLOW_ACCESS_SECURE: "true"
+      LANGFLOW_REFRESH_SECURE: "true"
+      LANGFLOW_CONFIG_DIR: /app/data
+      LANGFLOW_WORKERS: "1"
+      LANGFLOW_DO_NOT_TRACK: "true"
+      LANGFLOW_CREATE_STARTER_PROJECTS: "false"
+      LANGFLOW_LAZY_LOAD_COMPONENTS: "true"
+      LANGFLOW_ALLOW_CUSTOM_COMPONENTS: "false"
+      LANGFLOW_CUSTOM_COMPONENT_ADMIN_ONLY: "true"
+      LANGFLOW_COMPONENTS_PATH: /app/approved-components
+    ports:
+      - "127.0.0.1:17863:7860"
+    volumes:
+      - langflow-data:/app/data
+      - ../pilot:/app/pilot:ro
+      - ./provision.py:/app/studio/provision.py:ro
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  studio:
+    build: ../../../services/voicecare-studio
+    env_file: ${STUDIO_RUNTIME_DIR:?Set STUDIO_RUNTIME_DIR}/studio.env
+    environment:
+      STUDIO_LANGFLOW_URL: http://langflow:7860
+    ports:
+      - "127.0.0.1:18082:18082"
+    volumes:
+      - studio-data:/data
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  langflow-data:
+  studio-data:

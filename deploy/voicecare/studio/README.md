@@ -1,0 +1,36 @@
+# VoiceCare 在线工作区
+
+编辑者通过独立云主机上的 Langflow 编辑自己的工作流。在同一域名的 `/voicecare-studio/` 运行验收问题，核对回复后发布。试跑使用独立会话和锁定副本。草稿在验证后有改动时，需要重新验证。已发布版本及当前指针保存在云端数据卷中。
+
+现有网页和 APK 2.1 的 HTTPS 地址继续指向原 VoiceCare 网关。网关首次改接工作区的 `/voicecare-live` 后，后续发布只更新工作区的线上版本指针。试跑与发布均通过服务端 API 完成，无需编辑者导出 JSON 或运行本机服务。
+
+## 工作区主机
+
+在独立 Linux 云主机检出本仓库，配置 HTTPS 域名、Docker Compose 和 Nginx。生产教学 ECS 继续运行原应用。只允许互联网访问 HTTPS，将 Langflow 和 Studio 容器端口绑定在回环地址。工作区使用自己的 Langflow 管理账号、普通编辑账号和试用模型凭据。Langflow 禁止用户上传组件代码，`VoiceCare FAQ` 使用仓库里登记的组件。
+
+把工作区的 `STUDIO_RUNTIME_DIR` 设置为云主机上的私有目录。创建 `langflow.env`，配置 `LANGFLOW_SUPERUSER`、`LANGFLOW_SUPERUSER_PASSWORD` 和随机 `LANGFLOW_SECRET_KEY`。创建空的 `studio.env`，使 Compose 可以先启动 Langflow。
+
+```bash
+docker compose -f deploy/voicecare/studio/compose.yaml config --quiet
+docker compose -f deploy/voicecare/studio/compose.yaml up -d --build langflow
+curl -fsS http://127.0.0.1:17863/health
+```
+
+给 `provision.py` 的私有输入 JSON 提供 `editor`、`password` 和 `origin`。`origin` 是完整 HTTPS 源，例如 `https://agent.example.com`。`deepseek_api_key` 可选，提供时使用编辑工作区专属模型凭据。通过标准输入传给容器，在同一台云主机上把生成文件写入私有目录。
+
+```bash
+umask 077
+docker compose -f deploy/voicecare/studio/compose.yaml exec -T -e PYTHONPATH=/app/pilot langflow \
+  python /app/studio/provision.py < "$STUDIO_RUNTIME_DIR/provision.json"
+docker compose -f deploy/voicecare/studio/compose.yaml exec -T langflow \
+  cat /app/data/voicecare-studio.env > "$STUDIO_RUNTIME_DIR/studio.env"
+docker compose -f deploy/voicecare/studio/compose.yaml up -d --build studio
+```
+
+按 `nginx.conf.template` 配置独立虚拟主机，填入域名、证书路径和 `studio.env` 的 `STUDIO_PROXY_KEY`。用 `htpasswd` 在云主机安全创建一个与 `STUDIO_EDITOR` 同名的 Studio 登录账号，文件路径为 `/etc/nginx/voicecare-studio.htpasswd`。完成 `nginx -t` 后重载 Nginx。编辑者可登录 `/voicecare-studio/`，页面会打开对应的 Langflow 草稿。首次切换网关前，请先在浏览器验证并发布初始工作流。
+
+## 初次接入现有 APK 网关
+
+在运行 VoiceCare 网关的 ECS 私有运行目录写入 `studio-relay.env`。其中 `LANGFLOW_FLOW_ID` 对应工作区的 `STUDIO_ROUTE_ID`，`LANGFLOW_API_KEY` 对应 `STUDIO_RELAY_KEY`。设置 `VOICECARE_STUDIO_RELAY_URL` 为 `https://<工作区域名>/voicecare-live`，在已有的 Compose 参数后加上 `studio/gateway-override.yaml`，只重建 `voicecare-gateway`。APK 使用原 URL 和原访客会话协议。
+
+验收时在浏览器改一个可识别的回答，运行验证并发布，再用公网试聊页和 APK 客户端提问。切换前记录当前网关配置。若首次迁移需要回切，移除最后添加的 Compose 覆盖文件，并以原配置重建 `voicecare-gateway`。
