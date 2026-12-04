@@ -1,0 +1,9 @@
+**
+!debug/
+!debug/select_components.py
+!pilot/
+!pilot/faq_component.py
+!studio/
+!studio/components/
+!studio/components/voicecare/
+!studio/components/voicecare/__init__.py

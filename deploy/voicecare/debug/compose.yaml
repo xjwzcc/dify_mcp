@@ -1,0 +1,40 @@
+name: voicecare-debug
+
+services:
+  langflow:
+    build:
+      context: ..
+      dockerfile: debug/Langflow.Dockerfile
+      args:
+        LANGFLOW_IMAGE: ${VOICECARE_DEBUG_BASE_IMAGE:-langflowai/langflow:1.13.5@sha256:9d27b8a0020b9220185abf1d521213616d0aef8fae6cc79dafbcd0fa93fead9e}
+    command: [python, -m, uvicorn, "langflow.main:setup_app", --factory, --host, "0.0.0.0", --port, "7860", --workers, "1"]
+    env_file: ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/langflow.env
+    environment:
+      LANGFLOW_AUTO_LOGIN: "false"
+      LANGFLOW_ACCESS_SECURE: "true"
+      LANGFLOW_REFRESH_SECURE: "true"
+      LANGFLOW_CONFIG_DIR: /app/data
+      LANGFLOW_DATABASE_URL: sqlite:////app/data/langflow.db
+      LANGFLOW_WORKERS: "1"
+      LANGFLOW_DO_NOT_TRACK: "true"
+      LANGFLOW_CREATE_STARTER_PROJECTS: "false"
+      LANGFLOW_LAZY_LOAD_COMPONENTS: "true"
+      LANGFLOW_ALLOW_CUSTOM_COMPONENTS: "false"
+      LANGFLOW_BLOCK_CODE_INTERPRETER_COMPONENTS: "true"
+      LANGFLOW_RESTRICT_LOCAL_FILE_ACCESS: "true"
+      LANGFLOW_COMPONENTS_INDEX_PATH: /app/voicecare-debug-index.json
+      LANGFLOW_COMPONENTS_PATH: /app/approved-components
+    ports:
+      - "127.0.0.1:17863:7860"
+    volumes:
+      - langflow-data:/app/data
+      - ../pilot:/app/pilot:ro
+      - ../studio/provision.py:/app/studio/provision.py:ro
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  langflow-data:

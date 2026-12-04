@@ -1,5 +1,6 @@
 """Provision one invited editor and a credential-separated release owner on the cloud host."""
 
+import argparse
 import json
 import os
 import re
@@ -11,15 +12,15 @@ from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from bootstrap import PREPARED_FLOW, login, prepare_flow, request
-from stage import CREDENTIAL, faq_template, store_credential
+from stage import CREDENTIAL, faq_template, store_credential, validate_faq
 
 
 DRAFT_NAME = "VoiceCare 在线编辑草稿"
 RUNTIME_CONFIG = Path("/app/data/voicecare-studio.env")
 
 
-def provision():
-    if RUNTIME_CONFIG.exists():
+def provision(debug_only=False):
+    if RUNTIME_CONFIG.exists() and not debug_only:
         print("Studio already provisioned.")
         return
     settings = json.load(sys.stdin)
@@ -48,7 +49,8 @@ def provision():
 
     model_key = settings.get("deepseek_api_key", "").strip()
     if model_key:
-        store_credential(admin_token, model_key)
+        if not debug_only:
+            store_credential(admin_token, model_key)
         store_credential(editor_token, model_key)
     existing = request("flows/?remove_example_flows=true&header_flows=true", token=editor_token)
     drafts = [flow for flow in existing if flow["name"] == DRAFT_NAME]
@@ -59,9 +61,17 @@ def provision():
     else:
         prepare_flow()
         flow = json.loads(PREPARED_FLOW.read_text())
+        template = faq_template(flow["data"])
+        if "faq" in settings:
+            validate_faq(settings["faq"])
+            template["faq"]["value"] = json.dumps(settings["faq"], ensure_ascii=False, indent=2)
         if model_key:
-            faq_template(flow["data"])["deepseek_api_key"].update(value=CREDENTIAL, load_from_db=True)
+            template["deepseek_api_key"].update(value=CREDENTIAL, load_from_db=True)
         draft = request("flows/", token=editor_token, body=flow | {"name": DRAFT_NAME, "locked": False})
+
+    if debug_only:
+        print("Provisioned editor-only draft " + draft["id"])
+        return
 
     configuration = {
         "STUDIO_ORIGIN": origin, "STUDIO_EDITOR": editor, "STUDIO_DRAFT_ID": draft["id"],
@@ -81,7 +91,9 @@ def provision():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--debug-only", action="store_true")
     try:
-        provision()
+        provision(parser.parse_args().debug_only)
     except HTTPError as error:
         raise SystemExit(f"Workspace provisioning failed on {urlsplit(error.url).path} (HTTP {error.code}).") from None
