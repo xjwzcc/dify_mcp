@@ -23,7 +23,11 @@ class VoiceCareFAQ(Component):
     async def reply_message(self) -> Message:
         question = self.question.text or ""
         query = "".join(question.casefold().split())
-        if any(term in query for term in ("我的退款", "退款进度", "我的订单", "我的快递")):
+        if query.strip("。！？!?，,～~") in {"你好", "您好", "hi", "hello", "嗨", "哈喽"}:
+            answer = "你好！我可以帮你了解退款、退货、物流和订单相关的常见问题。你想问什么？"
+        elif any(term in query for term in (
+            "我的退款", "退款进度", "退款到账了吗", "退款到了吗", "退款到了没", "我的订单", "我的快递",
+        )):
             answer = "我无法查询个人订单或退款进度。请在原购买平台打开订单的售后或物流详情。"
         elif query.rstrip("？?") in {"能退吗", "这个能退吗", "可以退吗", "这个可以退吗"}:
             answer = "请问商品在哪个平台购买？"

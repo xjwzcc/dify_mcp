@@ -1,5 +1,6 @@
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -22,6 +23,15 @@ class FaqComponentTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer.text, ENTRIES[0]["answer"])
             answer = await self.component("我的退款到了没？").reply_message()
             self.assertIn("无法查询个人订单", answer.text)
+            client.assert_not_called()
+
+    async def test_greeting_and_refund_application_use_specific_replies(self):
+        faq = Path(__file__).with_name("faq.json").read_text(encoding="utf-8")
+        with patch("faq_component.httpx.AsyncClient") as client:
+            for question, expected in (("你好！", "你想问什么"), ("我可以怎么退款", "申请售后"),
+                                       ("已申请退款，退款到账了吗？", "无法查询个人订单")):
+                component = self.component(question).set(faq=faq)
+                self.assertIn(expected, (await component.reply_message()).text)
             client.assert_not_called()
 
     async def test_model_selects_only_an_approved_answer(self):
