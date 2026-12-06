@@ -182,19 +182,30 @@ def remember_turn(request, reply):
         save_json("contexts.json", recent)
 
 
-def hotel_request(message, blocked_words=()):
+def hotel_request(message, blocked_words=(), *, select_route=None, use_context=True):
     question = (message.text or "").strip()
     scope = key_for(message)
-    booking = session_state(scope)
-    previous = previous_turn(scope)
+    booking = session_state(scope) if use_context else {}
+    previous = previous_turn(scope) if use_context else {}
     blocked = any(word.casefold() in question.casefold() for word in blocked_words)
-    route, category = ("general", "general") if blocked else detect_hotel_route(question, booking.get("pending", False))
+    match = None
+    pending = booking.get("pending", False)
+    if blocked:
+        route, category = "general", "general"
+    elif select_route:
+        route, category, match = select_route(question, pending)
+    else:
+        route, category = detect_hotel_route(question, pending)
     lookup = question
     if (not blocked and route == "general" and previous.get("route") in {"knowledge", "nearby"}
             and re.match(r"^(那|刚才|还有呢|这些|再说|具体呢)", question)):
         route, category = previous["route"], previous["category"]
         lookup = previous["question"] + " " + question
-    typed = detect_intent(question) if route in {"weather", "time"} else {}
+    if route in {"weather", "time"}:
+        preferred = {"weather": "weather", "time": "date"}[route] if select_route else None
+        typed = detect_intent(question, preferred=preferred, extra_term=match)
+    else:
+        typed = {}
     if route == "weather":
         typed.setdefault("place", "")
         typed.setdefault("unsupported_date", False)

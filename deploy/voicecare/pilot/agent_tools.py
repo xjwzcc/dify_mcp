@@ -64,16 +64,16 @@ def place_label(place):
     return f"{regions[0]}（{details}）" if details else regions[0]
 
 
-async def weather_reply(client, request):
+async def weather_reply(client, request, *, missing_city=None, unsupported=None, unavailable=None, format_forecast=None):
     if request["unsupported_date"]:
-        return "目前可以查今天、明天或后天的天气。你想查哪个城市、哪一天？"
+        return unsupported if unsupported is not None else "目前可以查今天、明天或后天的天气。你想查哪个城市、哪一天？"
     name = request["place"]
     if len(name) < 2 or len(name) > 80:
-        return "请告诉我想查哪个城市，例如“杭州明天会下雨吗？”"
+        return missing_city if missing_city is not None else "请告诉我想查哪个城市，例如“杭州明天会下雨吗？”"
     try:
         place = await find_place(client, comparable(name))
         if place is None:
-            return f"暂时无法唯一定位“{name}”。请确认城市名称，或换用英文全名再试。"
+            return unavailable if unavailable is not None else f"暂时无法唯一定位“{name}”。请确认城市名称，或换用英文全名再试。"
         forecast = await data_from(client, FORECAST_URL, {
             "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto",
             "current": "temperature_2m",
@@ -85,8 +85,15 @@ async def weather_reply(client, request):
         status = WEATHER_NAMES.get(daily["weather_code"][day], "天气状况暂无")
         low, high = daily["temperature_2m_min"][day], daily["temperature_2m_max"][day]
         if low is None or high is None:
-            return "天气服务暂时没有该城市的气温数据，请稍后再试。"
+            return unavailable if unavailable is not None else "天气服务暂时没有该城市的气温数据，请稍后再试。"
         rain = daily["precipitation_probability_max"][day]
+        if format_forecast:
+            current = (forecast.get("current") or {}).get("temperature_2m") if day == 0 else None
+            return format_forecast(
+                city=place_label(place), day=DAY_LABELS[day], date=daily["time"][day], status=status,
+                low=f"{low:g}", high=f"{high:g}", rain=f"降水概率最高 {rain}%。" if rain is not None else "",
+                current=f"当前气温约 {current:g}℃。" if current is not None else "", source="Open-Meteo",
+            )
         answer = (f"{place_label(place)}当地 {DAY_LABELS[day]}（{daily['time'][day]}）"
                   f"预计{status}，{low:g}～{high:g}℃")
         answer += f"，最高降水概率 {rain}%。" if rain is not None else "。"
@@ -94,7 +101,7 @@ async def weather_reply(client, request):
             answer += f" 当前气温约 {current['temperature_2m']:g}℃。"
         return f"{answer} 数据来源 Open-Meteo。"
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, TimeoutError):
-        return "天气服务暂时无法返回数据，请稍后再试。"
+        return unavailable if unavailable is not None else "天气服务暂时无法返回数据，请稍后再试。"
 
 
 async def map_reply(client, request, *, city="", coordinates=True):

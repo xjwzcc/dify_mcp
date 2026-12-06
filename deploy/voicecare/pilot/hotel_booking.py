@@ -8,19 +8,19 @@ import re
 from urllib.parse import urlsplit
 
 from hotel_service import FRONT_DESK, write_session
+from hotel_settings import render
 
 DATE = re.compile(r"(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?|(\d{1,2})月(\d{1,2})[日号]?|今天|明天|后天")
 NUMBERS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6}
 OUT = re.compile(r"(离店|退房|住到|住至|到|至|~|～|—)\s*$")
 IN = re.compile(r"(入住|到店|从)\s*$")
-UNAVAILABLE = f"当前无法确认实时房态和房价，请致电酒店前台 {FRONT_DESK} 办理。"
 
 
 def number(value):
     return int(value) if value.isdigit() else NUMBERS[value]
 
 
-def booking_details(question, previous, today):
+def booking_details(question, previous, today, *, max_guests=6):
     state = {name: previous[name] for name in ("check_in", "check_out", "guests") if name in previous}
     dates = list(DATE.finditer(question))
     try:
@@ -56,9 +56,13 @@ def booking_details(question, previous, today):
     people = re.search(r"(?<!\d)(\d{1,2}|[一二两三四五六])\s*(?:位|人|个成人|名成人|个大人)", question)
     if people:
         guests = number(people[1])
-        if not 1 <= guests <= 6:
-            return state, "请提供 1 至 6 位入住人数。"
+        if not 1 <= guests <= max_guests:
+            state.pop("guests", None)
+            return state, f"请提供 1 至 {max_guests} 位入住人数。"
         state["guests"] = guests
+    if state.get("guests", 1) > max_guests:
+        state.pop("guests")
+        return state, f"请提供 1 至 {max_guests} 位入住人数。"
     if state.get("check_in") and date.fromisoformat(state["check_in"]) < today:
         state.pop("check_in")
         return state, "入住日期需要是今天或之后，请重新告知入住日期。"
@@ -143,28 +147,36 @@ def format_rooms(payload):
     return cleaned or None
 
 
-async def booking_reply(request, scope, previous, today):
+async def booking_reply(request, scope, previous, today, *, settings=None):
+    options = settings or {}
+    fields = {"phone": FRONT_DESK} | request.get("profile", {})
+
+    def phrase(key, default, **values):
+        return render(options.get(key, default), **(fields | values))
+
     question = request["question"]
     if re.search(r"取消订单|改订|更改预订|确认预订", question):
-        return f"如需确认、修改或取消预订，请致电酒店前台 {FRONT_DESK}，由专人为您办理。"
+        return phrase("handoff_text", "如需确认、修改或取消预订，请致电酒店前台 {{phone}}，由专人为您办理。")
     if re.search(r"不用了|先不订|不预订", question):
         write_session(scope, {"pending": False})
-        return "好，已结束本次预订咨询。"
-    details, error = booking_details(question, previous, today)
+        return phrase("cancel_text", "好，已结束本次预订咨询。")
+    details, error = booking_details(question, previous, today, max_guests=options.get("max_guests", 6))
     missing = [(key, label) for key, label in (
         ("check_in", "入住日期"), ("check_out", "离店日期"), ("guests", "入住人数"),
     ) if key not in details]
     if error or missing:
         write_session(scope, details | {"pending": True, "next_field": missing[0][0] if missing else ""})
-        return error or f"客官，请告诉小璟{'和'.join(label for _, label in missing[:2])}。"
+        if error:
+            return phrase("invalid_text", "{{error}}", error=error)
+        return phrase("ask_text", "客官，请告诉小璟{{missing}}。", missing="和".join(label for _, label in missing[:2]))
     write_session(scope, {"pending": False})
     try:
-        rooms = await availability(details)
+        rooms = await availability(details) if options.get("live_query", True) else None
     except Exception:  # Treat provider/network/schema failure as unavailable without exposing its internals.
         rooms = None
-    summary = f"已确认您的咨询条件：{details['check_in']} 入住，{details['check_out']} 离店，{details['guests']} 位。"
+    summary = phrase("summary_text", "已确认您的咨询条件：{{check_in}} 入住，{{check_out}} 离店，{{guests}} 位。", **details)
     if rooms is None:
-        return summary + UNAVAILABLE
+        return summary + phrase("unavailable_text", "当前无法确认实时房态和房价，请致电酒店前台 {{phone}} 办理。")
     if not rooms:
-        return summary + "本次没有查到可用房型，可调整日期后重试。"
-    return summary + "\n查询到的房型：" + "、".join(rooms) + f"。确认预订请致电前台 {FRONT_DESK}。"
+        return summary + phrase("empty_text", "本次没有查到可用房型，可调整日期后重试。")
+    return summary + phrase("rooms_text", "\n查询到的房型：{{rooms}}。确认预订请致电前台 {{phone}}。", rooms="、".join(rooms))
