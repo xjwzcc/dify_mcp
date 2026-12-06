@@ -6,7 +6,7 @@ import sys
 from lfx.components.input_output import ChatInput, ChatOutput
 from lfx.graph import Graph
 
-from upgrade_workflow_canvas import canvas_edge
+from canvas_layout import canvas_edge
 from workflow_hotel_editable_booking import VoiceCareEditableHotelBooking
 from workflow_hotel_editable_feedback import VoiceCareEditableHotelFeedback
 from workflow_hotel_editable_general import VoiceCareEditableHotelGeneral

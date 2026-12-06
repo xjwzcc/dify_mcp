@@ -7,6 +7,7 @@ import httpx
 from lfx.components.input_output import ChatInput, ChatOutput
 from lfx.graph import Graph
 
+from canvas_layout import canvas_edge
 from stage import CREDENTIAL, validate_faq
 from upgrade_agent import RUNTIME_CONFIG, template
 from workflow_date import VoiceCareDate
@@ -27,19 +28,6 @@ POSITIONS = {
     "VoiceCareReply": (1095, 325),
     "ChatOutput": (1435, 345),
 }
-
-
-def handle_id(handle):
-    return json.dumps(handle, ensure_ascii=False).replace('"', "œ")
-
-
-def canvas_edge(edge):
-    source = handle_id(edge["data"]["sourceHandle"])
-    target = handle_id(edge["data"]["targetHandle"])
-    return edge | {
-        "id": f"reactflow__edge-{edge['source']}{source}-{edge['target']}{target}".replace(" ", ""),
-        "sourceHandle": source, "targetHandle": target, "selected": False,
-    }
 
 
 def upgrade_canvas(graph):

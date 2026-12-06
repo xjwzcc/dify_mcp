@@ -9,8 +9,7 @@ from uuid import UUID
 
 import httpx
 
-from build_hotel_flow import build_hotel_flow
-from upgrade_workflow_canvas import canvas_edge
+from canvas_layout import canvas_edge
 
 
 LEGACY_POSITIONS = {
@@ -34,12 +33,12 @@ def replacement_type(legacy_type):
     return legacy_type.replace("VoiceCareHotel", "VoiceCareEditableHotel", 1)
 
 
-def upgrade_settings(graph):
+def upgrade_settings(graph, blueprint):
     result = deepcopy(graph)
     types = {node["data"]["type"] for node in result["nodes"]}
     if not {"VoiceCareHotelRouter", "VoiceCareHotelReply"} <= types:
         raise ValueError("没有找到预期的酒店草稿路由和汇总节点。")
-    templates = {node["data"]["type"]: node for node in build_hotel_flow()["data"]["nodes"]}
+    templates = {node["data"]["type"]: node for node in blueprint["data"]["nodes"]}
     default_layout = len(result["nodes"]) == len(LEGACY_POSITIONS) and all(
         tuple(node["position"][axis] for axis in ("x", "y")) == LEGACY_POSITIONS.get(node["data"]["type"])
         for node in result["nodes"]
@@ -88,7 +87,7 @@ def upgrade_settings(graph):
     return result
 
 
-def update_draft(flow_id):
+def update_draft(flow_id, blueprint):
     flow_id = UUID(flow_id)
     api_key = sys.stdin.readline().strip()
     if not api_key:
@@ -102,7 +101,7 @@ def update_draft(flow_id):
         if "VoiceCareEditableHotelRouter" in kinds and "VoiceCareHotelRouter" not in kinds:
             print(f"Hotel draft {flow_id} already uses editable settings.")
             return
-        upgraded = upgrade_settings(draft["data"])
+        upgraded = upgrade_settings(draft["data"], blueprint)
         backup_path = Path(f"/app/data/voicecare-before-editable-hotel-{flow_id}.json")
         try:
             with os.fdopen(os.open(backup_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as backup:
@@ -115,8 +114,11 @@ def update_draft(flow_id):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        update_draft(sys.argv[1])
+    if len(sys.argv) not in {2, 3}:
+        raise SystemExit("用法：upgrade_hotel_settings.py BLUEPRINT [FLOW_ID]")
+    blueprint = json.loads(Path(sys.argv[1]).read_text())
+    if len(sys.argv) == 3:
+        update_draft(sys.argv[2], blueprint)
     else:
         draft = json.load(sys.stdin)
-        json.dump(upgrade_settings(draft["data"]), sys.stdout, ensure_ascii=False)
+        json.dump(upgrade_settings(draft["data"], blueprint), sys.stdout, ensure_ascii=False)
