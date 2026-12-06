@@ -1,6 +1,8 @@
 ARG LANGFLOW_IMAGE
 FROM ${LANGFLOW_IMAGE}
-COPY studio/components/voicecare/__init__.py pilot/faq_component.py /app/approved-components/voicecare/
+COPY debug/components/voicecare/__init__.py pilot/agent_component.py pilot/faq_component.py pilot/intent_component.py /app/approved-components/voicecare/
+COPY pilot/agent_intents.py pilot/agent_tools.py pilot/faq_component.py /app/voicecare-lib/
+ENV PYTHONPATH=/app/voicecare-lib
 COPY debug/select_components.py /app/select_voicecare_components.py
 USER root
 RUN python /app/select_voicecare_components.py

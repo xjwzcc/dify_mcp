@@ -1,9 +1,12 @@
 **
 !debug/
 !debug/select_components.py
+!debug/components/
+!debug/components/voicecare/
+!debug/components/voicecare/__init__.py
 !pilot/
+!pilot/agent_component.py
+!pilot/agent_intents.py
+!pilot/agent_tools.py
 !pilot/faq_component.py
-!studio/
-!studio/components/
-!studio/components/voicecare/
-!studio/components/voicecare/__init__.py
+!pilot/intent_component.py
