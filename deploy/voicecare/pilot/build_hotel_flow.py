@@ -36,7 +36,7 @@ def build_hotel_flow():
         feedback=feedback.answer, nearby=nearby.answer, weather=weather.answer,
         time=clock.answer, general=general.answer,
     )
-    output = ChatOutput().set(input_value=reply.answer, should_store_message=False)
+    output = ChatOutput().set(input_value=reply.answer, should_store_message=True)
     branches = (knowledge, booking, feedback, nearby, weather, clock, general)
     layout = {component._id: (715, index * 185) for index, component in enumerate(branches)}
     layout.update({chat._id: (0, 515), router._id: (345, 460), reply._id: (1105, 435), output._id: (1495, 515)})
