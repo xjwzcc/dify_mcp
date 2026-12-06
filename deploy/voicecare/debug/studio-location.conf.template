@@ -6,7 +6,7 @@ location ^~ /voicecare-studio/ {
     proxy_set_header X-VoiceCare-Editor $remote_user;
     proxy_set_header X-VoiceCare-Proxy-Key STUDIO_PROXY_SECRET;
     proxy_set_header Authorization "";
-    client_max_body_size 16k;
+    client_max_body_size 256k;
     proxy_read_timeout 50s;
     add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options nosniff always;

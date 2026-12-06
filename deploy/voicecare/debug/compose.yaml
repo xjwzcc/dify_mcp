@@ -28,6 +28,7 @@ services:
       - "127.0.0.1:17863:7860"
     volumes:
       - langflow-data:/app/data
+      - hotel-data:/app/voicecare-hotel
       - ../pilot:/app/pilot:ro
       - ../studio/provision.py:/app/studio/provision.py:ro
     mem_limit: 1280m
@@ -38,3 +39,4 @@ services:
 
 volumes:
   langflow-data:
+  hotel-data:

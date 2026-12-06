@@ -9,6 +9,7 @@ services:
       - "127.0.0.1:18082:18082"
     volumes:
       - studio-data:/data
+      - hotel-data:/app/voicecare-hotel
     networks:
       default: {}
       app-relay:

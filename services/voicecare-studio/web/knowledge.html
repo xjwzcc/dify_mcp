@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小璟知识库</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./knowledge.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>小璟知识库</h1>
+      <a href="./">返回工作区</a>
+    </header>
+    <form id="upload">
+      <h2>导入或更新资料</h2>
+      <label for="category">资料分类</label>
+      <select id="category" required>
+        <option value="hotel">酒店基础信息</option>
+        <option value="member">酒店会员权益</option>
+        <option value="room">酒店客房介绍</option>
+        <option value="nearby">酒店周边</option>
+      </select>
+      <label for="file">选择资料文件</label>
+      <input id="file" type="file" accept=".txt,.md,.json" aria-describedby="file-help" required>
+      <p id="file-help">支持 UTF-8 文本、Markdown 或 FAQ JSON，单个文件不超过 145 KiB。同分类上传同名文件可更新原资料，导入后会立即参与检索。</p>
+      <button type="submit" disabled>导入资料</button>
+      <p id="status" role="status"></p>
+    </form>
+    <section>
+      <h2>已导入资料</h2>
+      <ul id="documents"></ul>
+    </section>
+    <section>
+      <h2>近期脱敏反馈</h2>
+      <ul id="feedback"></ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -4,6 +4,7 @@ const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { createServer } = require('node:http');
 const { join } = require('node:path');
+const { openHotelLibrary, importLimit } = require('./hotel-library.cjs');
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const inputLimit = 16_384;
@@ -23,13 +24,13 @@ function textField(value, limit = 2000) {
   return value.trim();
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = inputLimit) {
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new RequestError(415, 'json_required');
   const chunks = [];
   let length = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     length += chunk.length;
-    if (length > inputLimit) throw new RequestError(413, 'request_too_large');
+    if (length > maxBytes) throw new RequestError(413, 'request_too_large');
     chunks.push(chunk);
   }
   try {
@@ -77,8 +78,11 @@ function createStudio(config, state) {
     ['/voicecare-studio/', ['index.html', 'text/html']],
     ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
     ['/voicecare-studio/style.css', ['style.css', 'text/css']],
+    ['/voicecare-studio/knowledge.html', ['knowledge.html', 'text/html']],
+    ['/voicecare-studio/knowledge.js', ['knowledge.js', 'application/javascript']],
   ].map(([route, [file, type]]) => [route, [readFileSync(join(__dirname, 'web', file)), type]]));
   let checking = false;
+  const library = openHotelLibrary(config.hotelData || "/app/voicecare-hotel");
 
   async function langflow(route, key, payload, timeout = 40_000) {
     try {
@@ -122,6 +126,20 @@ function createStudio(config, state) {
       if (req.method === 'GET' && asset) {
         res.writeHead(200, { 'Content-Type': `${asset[1]}; charset=utf-8`, 'Cache-Control': 'no-store' });
         return res.end(asset[0]);
+      }
+      if (route === '/voicecare-studio/api/knowledge' && req.method === 'GET') {
+        return json(res, 200, library.overview());
+      }
+      if (route === '/voicecare-studio/api/knowledge' && req.method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const uploaded = await readBody(req, importLimit);
+        try { return json(res, 200, library.importFile(uploaded)); }
+        catch (error) {
+          if (['invalid_knowledge_file', 'unsupported_knowledge_file', 'knowledge_capacity'].includes(error.message)) {
+            throw new RequestError(422, error.message);
+          }
+          throw error;
+        }
       }
       if (req.method === 'GET' && route === '/voicecare-studio/api/status') {
         return json(res, 200, { draft: `/flow/${config.draftId}`, ...state.get() });
@@ -179,7 +197,7 @@ if (require.main === module) {
   const config = { langflow: env.STUDIO_LANGFLOW_URL?.replace(/\/$/, ''), origin: env.STUDIO_ORIGIN,
     editor: env.STUDIO_EDITOR, draftId: env.STUDIO_DRAFT_ID, draftKey: env.STUDIO_DRAFT_KEY,
     releaseKey: env.STUDIO_RELEASE_KEY, relayKey: env.STUDIO_RELAY_KEY, routeId: env.STUDIO_ROUTE_ID,
-    proxyKey: env.STUDIO_PROXY_KEY };
+    proxyKey: env.STUDIO_PROXY_KEY, hotelData: env.VOICECARE_HOTEL_DATA || "/app/voicecare-hotel" };
   if (Object.values(config).some(value => !value) || !UUID.test(config.draftId) || !UUID.test(config.routeId) ||
       !config.origin.startsWith('https://') || config.relayKey.length < 32 || config.proxyKey.length < 32) {
     throw new Error('Incomplete Studio configuration');

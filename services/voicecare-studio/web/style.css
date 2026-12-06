@@ -17,3 +17,6 @@ button:disabled { opacity: .58; cursor: default; }
 :focus-visible { outline: 3px solid #155d96; outline-offset: 2px; }
 #answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 #active { overflow-wrap: anywhere; }
+select { display: block; width: 100%; font: inherit; padding: .65rem .8rem; border: 1px solid #6d8b87; border-radius: .3rem; background: #fff; color: inherit; }
+#documents, #feedback { overflow-wrap: anywhere; }
+#documents li, #feedback li { margin: .55rem 0; line-height: 1.45; }

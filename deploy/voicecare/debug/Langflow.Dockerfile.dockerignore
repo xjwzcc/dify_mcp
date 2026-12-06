@@ -11,3 +11,4 @@
 !pilot/faq_component.py
 !pilot/intent_component.py
 !pilot/workflow_*.py
+!pilot/hotel_*.py
