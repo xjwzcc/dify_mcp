@@ -21,22 +21,27 @@ def location(query, terms):
     return " ".join(query.split()).strip(EDGE_MARKS)
 
 
-def detect_intent(question):
+def detect_intent(question, *, preferred=None, extra_term=None):
     query = unicodedata.normalize("NFKC", question).strip(EDGE_MARKS)
     day = re.search(DAY_TERMS, query)
     request = {"question": question, "offset": DAY_OFFSETS[day[0]] if day else 0}
-    if re.search(WEATHER_TERMS, query):
+    if preferred == "weather" or (preferred is None and re.search(WEATHER_TERMS, query)):
         place = re.sub(rf"{EXPLICIT_DAY}|{DAY_TERMS}|现在|此刻|目前|当地|白天|晚上|早上|下午", " ", query)
+        if extra_term:
+            place = re.sub(re.escape(extra_term), " ", place, flags=re.I)
         return request | {
             "intent": "weather", "place": location(place, WEATHER_TERMS + r"|会不会|怎么样|如何"),
             "unsupported_date": bool(re.search(EXPLICIT_DAY, query) or request["offset"] not in (0, 1, 2)),
         }
-    if re.search(r"地图|导航|定位|经纬度|坐标", query) or (
-        re.search(MAP_TERMS, query) and not re.search(SERVICE_TERMS, query)
-    ):
+    if preferred == "map" or (preferred is None and (
+        re.search(r"地图|导航|定位|经纬度|坐标", query)
+        or (re.search(MAP_TERMS, query) and not re.search(SERVICE_TERMS, query))
+    )):
         place = re.sub(r"(?:在)?地图(?:上|里)?(?:找|搜索|查)?|(?:怎么|如何)(?:走|去|到)|(?:怎么|怎样)走$|(?:的)?位置$", " ", query)
+        if extra_term:
+            place = re.sub(re.escape(extra_term), " ", place, flags=re.I)
         return request | {"intent": "map", "place": location(place, MAP_TERMS)}
-    if re.search(DATE_TERMS, query) and not re.search(SERVICE_TERMS, query):
+    if preferred == "date" or (re.search(DATE_TERMS, query) and not re.search(SERVICE_TERMS, query)):
         return request | {"intent": "date", "unsupported_date": bool(re.search(EXPLICIT_DAY, query))}
     if query.casefold() in {"你好", "您好", "hi", "hello", "嗨", "哈喽", "在吗"}:
         return request | {"intent": "greeting"}

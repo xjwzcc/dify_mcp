@@ -10,7 +10,6 @@ import httpx
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AMAP_URL = "https://uri.amap.com/search"
-CHINA_ZONE = ZoneInfo("Asia/Shanghai")
 WEEKDAYS = "一二三四五六日"
 DAY_LABELS = {-2: "前天", -1: "昨天", 0: "今天", 1: "明天", 2: "后天", 3: "大后天"}
 WEATHER_NAMES = {
@@ -23,13 +22,14 @@ WEATHER_NAMES = {
 }
 
 
-def date_reply(request, now=None):
+def date_reply(request, now=None, *, zone="Asia/Shanghai", label="北京时间"):
     if request.get("unsupported_date"):
-        return "可以查询今天、前天、昨天、明天、后天或大后天的北京时间日期。你想查哪一天？"
+        return f"可以查询今天、前天、昨天、明天、后天或大后天的{label}日期。你想查哪一天？"
     offset = request["offset"]
-    today = (now.astimezone(CHINA_ZONE) if now else datetime.now(CHINA_ZONE)).date()
+    timezone = ZoneInfo(zone)
+    today = (now.astimezone(timezone) if now else datetime.now(timezone)).date()
     day = today + timedelta(days=offset)
-    return f"北京时间{DAY_LABELS[offset]}是 {day:%Y-%m-%d}，星期{WEEKDAYS[day.weekday()]}。"
+    return f"{label}{DAY_LABELS[offset]}是 {day:%Y-%m-%d}，星期{WEEKDAYS[day.weekday()]}。"
 
 
 def comparable(place):
@@ -97,13 +97,16 @@ async def weather_reply(client, request):
         return "天气服务暂时无法返回数据，请稍后再试。"
 
 
-async def map_reply(client, request):
+async def map_reply(client, request, *, city="", coordinates=True):
     name = request["place"]
     if not name or len(name) > 80:
         return "请告诉我想查的地点，例如“地图查杭州”或“地图查北京故宫”。"
-    search = AMAP_URL + "?" + urlencode({"keyword": name, "view": "map", "callnative": "0", "src": "VoiceCare"})
+    fields = {"keyword": name, "view": "map", "callnative": "0", "src": "VoiceCare"}
+    if city:
+        fields["city"] = city
+    search = AMAP_URL + "?" + urlencode(fields)
     try:
-        place = await find_place(client, comparable(name))
+        place = await find_place(client, comparable(name)) if coordinates else None
         if place is not None:
             return (f"{place_label(place)}，纬度 {place['latitude']:.4f}、经度 {place['longitude']:.4f}"
                     f"（WGS84，Open-Meteo 地名库）。\n高德地图搜索 {name}：{search}")
