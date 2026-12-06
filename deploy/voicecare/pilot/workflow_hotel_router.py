@@ -2,8 +2,8 @@ from lfx.custom import Component
 from lfx.io import HandleInput, MultilineInput, Output
 from lfx.schema.data import Data
 
+from agent_intents import literal_words
 from hotel_service import hotel_request
-from workflow_router import literal_words
 
 
 class VoiceCareHotelRouter(Component):

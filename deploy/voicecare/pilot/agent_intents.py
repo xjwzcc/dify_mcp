@@ -50,3 +50,9 @@ def detect_intent(question, *, preferred=None, extra_term=None):
     if re.search(r"我要投诉|我要找人工|转人工|人工客服|太差了|气死我了", query):
         return request | {"intent": "support"}
     return request | {"intent": "faq"}
+
+
+
+def literal_words(value):
+    """Split editor-entered keywords without evaluating user-written patterns."""
+    return tuple(word for term in re.split(r"[,，\n]", value or "") if (word := term.strip()))
