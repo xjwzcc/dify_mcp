@@ -7,6 +7,9 @@ const { join } = require('node:path');
 const { openHotelLibrary, importLimit } = require('./hotel-library.cjs');
 const { openDraft, applyChanges } = require('./draft-editor.cjs');
 const { KnowledgeOssClient, openOssLibrary, vectorLimit } = require('./knowledge-oss.cjs');
+const { openWorkflows } = require('./workflow-store.cjs');
+const { execute, nodes, operators, WorkflowError, required, isObject } = require('./workflow-nodes.cjs');
+const { workflowHttp } = require('./workflow-http.cjs');
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const inputLimit = 16_384;
@@ -86,12 +89,18 @@ function createStudio(config, state) {
     ['/voicecare-studio/editor.js', ['editor.js', 'application/javascript']],
     ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
     ['/voicecare-studio/style.css', ['style.css', 'text/css']],
+    ['/voicecare-studio/workflows.html', ['workflows.html', 'text/html']],
+    ['/voicecare-studio/workflows.js', ['workflows.js', 'application/javascript']],
+    ['/voicecare-studio/workflows.css', ['workflows.css', 'text/css']],
     ['/voicecare-studio/knowledge.html', ['knowledge.html', 'text/html']],
     ['/voicecare-studio/knowledge.js', ['knowledge.js', 'application/javascript']],
   ].map(([route, [file, type]]) => [route, [readFileSync(join(__dirname, 'web', file)), type]]));
   let checking = false;
   const local = openHotelLibrary(config.hotelData || '/app/voicecare-hotel');
   const library = config.ossClient ? openOssLibrary(local, config.ossClient) : local;
+  const workflows = openWorkflows(config.workflowState || '/data/workflows.json', config.proxyKey);
+  const workflowTools = { ...workflowHttp(id => workflows.readCredential(id)), knowledge: payload => knowledge('/search', payload) };
+  let workflowRuns = 0;
 
   async function knowledge(route, payload) {
     if (!config.knowledgeURL) throw new RequestError(503, 'retrieval_unavailable');
@@ -132,6 +141,39 @@ function createStudio(config, state) {
       .map(output => output.results?.message?.text).filter(value => typeof value === 'string' && value.trim());
     if (result.session_id !== input.session_id || answers?.length !== 1) throw new RequestError(502, 'invalid_flow_reply');
     return answers[0];
+  }
+
+  async function workflowRequest(req, res, route) {
+    const parts = route.slice('/voicecare-studio/api/workflows'.length).split('/');
+    const [, id, action, extra] = parts;
+    if (extra !== undefined) throw new RequestError(404, 'not_found');
+    if (req.method !== 'GET' && req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+    if (req.method === 'GET' && !id) {
+      return json(res, 200, { flows: workflows.list(), credentials: workflows.credentials(), nodes, operators });
+    }
+    if (req.method === 'POST' && !id) return json(res, 201, workflows.create(await readBody(req)));
+    if (req.method === 'POST' && id === 'credentials' && !action) {
+      return json(res, 201, workflows.credential(await readBody(req)));
+    }
+    if (req.method === 'GET' && id && !action) return json(res, 200, workflows.get(id));
+    if (req.method === 'PATCH' && id && !action) return json(res, 200, workflows.save(id, await readBody(req, 196608)));
+    if (req.method === 'POST' && action === 'publish') {
+      const { revision } = await readBody(req);
+      return json(res, 200, workflows.publish(id, revision));
+    }
+    if (req.method === 'POST' && action === 'run') {
+      const { mode, revision, input } = await readBody(req);
+      required(['draft', 'published'].includes(mode) && isObject(input), '执行模式或输入格式无效。', 400);
+      required(workflowRuns < 3, '当前执行较多，请稍后重试。', 429);
+      const snapshot = workflows.snapshot(id, mode, revision);
+      workflowRuns++;
+      try {
+        const report = await execute(snapshot.graph, input, workflowTools);
+        if (report.ok && mode === 'draft') workflows.verify(id, revision);
+        return json(res, 200, { ...report, version: snapshot.version });
+      } finally { workflowRuns--; }
+    }
+    throw new RequestError(404, 'not_found');
   }
 
   return createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
@@ -179,6 +221,9 @@ function createStudio(config, state) {
       if (req.method === 'GET' && asset) {
         res.writeHead(200, { 'Content-Type': `${asset[1]}; charset=utf-8`, 'Cache-Control': 'no-store' });
         return res.end(asset[0]);
+      }
+      if (route === '/voicecare-studio/api/workflows' || route.startsWith('/voicecare-studio/api/workflows/')) {
+        return await workflowRequest(req, res, route);
       }
       if (route === '/voicecare-studio/api/knowledge' && req.method === 'GET') {
         return json(res, 200, await library.overview());
@@ -275,6 +320,7 @@ function createStudio(config, state) {
       } finally { checking = false; }
     } catch (error) {
       req.resume();
+      if (error instanceof WorkflowError) return json(res, error.status, { error: 'workflow_error', message: error.message });
       if (error instanceof RequestError) return json(res, error.status, { error: error.message });
       console.error('VoiceCare Studio request failed', error.code || error.name);
       return json(res, 500, { error: 'internal_error' });

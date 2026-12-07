@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小璟工作台 · 通用工作流</title>
+  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workflows.css">
+  <script src="./workflows.js" defer></script>
+</head>
+<body class="workflow-page">
+  <header class="topbar">
+    <a class="brand" href="./workflows.html"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
+    <nav aria-label="工作台导航"><a aria-current="page" href="./workflows.html">通用工作流</a><a href="./">小璟原流程</a><a href="./knowledge.html">知识库</a></nav>
+  </header>
+  <main class="assembly">
+    <div class="assembly-header">
+      <div><h1>通用工作流</h1><p>从节点库搭建流程。点击一个输出端口，再点击目标节点的输入端口连线。</p></div>
+      <div class="bar-actions"><button id="new-flow" class="secondary" type="button">新建工作流</button><button id="clone-flow" class="secondary" type="button" disabled>复制工作流</button></div>
+    </div>
+    <form id="create-flow" class="create-flow" hidden>
+      <label for="new-name">新工作流名称</label><input id="new-name" maxlength="80" required>
+      <button id="confirm-create" type="submit">创建</button><button id="cancel-create" class="secondary" type="button">取消</button>
+    </form>
+    <div class="assembly-grid">
+      <aside class="assembly-left surface">
+        <label for="flow-list">工作流</label><select id="flow-list" disabled></select>
+        <h2>节点库</h2><div id="palette"></div>
+        <details class="credential-box">
+          <summary>连接凭据</summary>
+          <p>凭据与域名绑定，保存后仅显示配置名称。</p>
+          <form id="credential-form">
+            <label for="credential-label">凭据名称</label><input id="credential-label" maxlength="80" required>
+            <label for="credential-host">绑定域名</label><input id="credential-host" placeholder="api.example.com" required>
+            <label for="credential-header">请求头</label><input id="credential-header" value="Authorization" required>
+            <label for="credential-value">密钥（Authorization 填 Token）</label><input id="credential-value" type="password" autocomplete="new-password" required>
+            <button type="submit">保存凭据</button><p id="credential-status" role="status"></p>
+          </form>
+        </details>
+      </aside>
+      <section class="scene-panel" aria-label="工作流画布">
+        <div class="scene-bar">
+          <input id="flow-name" aria-label="当前工作流名称" maxlength="80" disabled>
+          <span id="diagram-state" role="status"></span><button id="save-flow" type="button" disabled>保存草稿</button>
+        </div>
+        <div class="scene-scroll" id="scene-scroll">
+          <div id="scene" class="scene" aria-label="节点与连线">
+            <canvas id="wires" aria-hidden="true"></canvas><div id="graph-nodes"></div>
+          </div>
+        </div>
+        <div class="scene-note" id="connection-state" role="status">等待选择工作流。</div>
+      </section>
+      <aside class="assembly-right surface">
+        <div class="panel-tabs" aria-label="工作区面板">
+          <button id="node-tab" type="button" aria-pressed="true">节点设置</button>
+          <button id="debug-tab" type="button" aria-pressed="false">调试与发布</button>
+        </div>
+        <section id="node-panel" aria-labelledby="node-heading">
+          <h2 id="node-heading">节点设置</h2><p id="node-description">选择一个节点查看配置。</p>
+          <div id="node-fields"></div>
+          <details id="variable-section" hidden><summary>可引用变量</summary><ul id="variables"></ul></details>
+          <div id="edge-list"></div>
+          <button id="delete-node" class="secondary" type="button" hidden>移除节点</button>
+        </section>
+        <section id="debug-panel" aria-label="调试与发布" hidden>
+          <form id="run-form">
+            <label for="run-input">测试输入</label>
+            <textarea id="run-input" rows="3" placeholder="请输入文本，或输入 JSON 对象" required></textarea>
+            <div class="bar-actions"><button id="run-draft" type="submit" disabled>试跑草稿</button>
+              <button id="run-published" class="secondary" type="button" disabled>运行发布版</button></div>
+          </form>
+          <div id="run-result" hidden><h3>运行结果</h3><pre id="run-output"></pre></div>
+          <ol id="run-trace" aria-label="节点执行明细"></ol>
+          <p id="run-status" role="status"></p>
+          <button id="publish-flow" type="button" disabled>发布工作流</button>
+          <p id="publish-status" role="status"></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

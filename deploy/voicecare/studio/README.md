@@ -54,3 +54,11 @@ ECS 版工作区在调试 Compose 上叠加 `debug/publish-addon.yaml` 和 `debu
 在线部署再叠加 `debug/knowledge-oss-addon.yaml`，将 `knowledge/oss.env.example` 所列配置写入私有运行目录中的 `knowledge-oss.env`。使用同地域私有桶、独立的 `voicecare/knowledge/v1/` 前缀和 `knowledge/oss-policy.json` 所列最小权限。角色凭据通过 ECS IMDSv2 刷新。临时凭据和工作区内部验证密钥不得写入 Git。
 
 OSS 保存原始上传文件、当前切分目录和向量索引，上传对象使用 OSS 服务端加密。切换时，由单实例 Studio 在 OSS 目录尚为空时读入已有的段落文件，存入并验证后再确认可用。旧版本没有保留原文件字节的资料只迁移已解析段落。索引服务从 OSS 加载或重建向量，并在 OSS 提交成功后显示已索引。Studio 和索引服务把旧资料卷挂载为只读，用于一次性迁移和读取已有反馈。会话和反馈按当前工作区流程管理。
+
+## 通用工作流
+
+经现有编辑登录打开 `/voicecare-studio/workflows.html`。先新建工作流或复制只读「小璟客服示例」，再从节点库添加并拖动节点。通过输出和输入端口连线，保存草稿后试跑。成功试跑的草稿可发布，每条流程的发布版独立保存，可在同一网页单独运行。工作流与加密凭据位于 Studio 数据卷的 `workflows.json`，随该卷备份。完整小璟原流程仍可通过面包屑导航进入。
+
+支持开始、输出、分支、文本模板、JSON 提取、HTTP、知识检索和 LLM 节点。可使用 `{{input.question}}`、`{{previous.text}}`、`{{nodes.request.body.name}}` 引用数据。HTTP 支持公网 HTTPS，请求的鉴权可在「连接凭据」中创建并绑定确切域名。凭据密文绑定工作区代理密钥，轮换该密钥前须重新配置已有连接。LLM 接收兼容 Chat Completions 的 URL、模型、系统 Prompt 和单独的连接凭据。通用流程引用同一套已有的私有知识库。
+
+节点交互参考 [Dify 节点文档](https://docs.dify.ai/en/cloud/use-dify/nodes/http-request)。工作流定义使用本项目的数据格式。
