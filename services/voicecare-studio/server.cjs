@@ -6,6 +6,7 @@ const { createServer } = require('node:http');
 const { join } = require('node:path');
 const { openHotelLibrary, importLimit } = require('./hotel-library.cjs');
 const { openDraft, applyChanges } = require('./draft-editor.cjs');
+const { KnowledgeOssClient, openOssLibrary, vectorLimit } = require('./knowledge-oss.cjs');
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const inputLimit = 16_384;
@@ -25,8 +26,7 @@ function textField(value, limit = 2000) {
   return value.trim();
 }
 
-async function readBody(req, maxBytes = inputLimit) {
-  if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new RequestError(415, 'json_required');
+async function readBytes(req, maxBytes) {
   const chunks = [];
   let length = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -34,8 +34,14 @@ async function readBody(req, maxBytes = inputLimit) {
     if (length > maxBytes) throw new RequestError(413, 'request_too_large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req, maxBytes = inputLimit) {
+  if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') throw new RequestError(415, 'json_required');
+  const bytes = await readBytes(req, maxBytes);
   try {
-    const body = JSON.parse(Buffer.concat(chunks));
+    const body = JSON.parse(bytes);
     if (body && typeof body === 'object' && !Array.isArray(body)) return body;
   } catch { /* Normalize invalid JSON to the same error as non-object JSON. */ }
   throw new RequestError(400, 'invalid_input');
@@ -84,7 +90,8 @@ function createStudio(config, state) {
     ['/voicecare-studio/knowledge.js', ['knowledge.js', 'application/javascript']],
   ].map(([route, [file, type]]) => [route, [readFileSync(join(__dirname, 'web', file)), type]]));
   let checking = false;
-  const library = openHotelLibrary(config.hotelData || "/app/voicecare-hotel");
+  const local = openHotelLibrary(config.hotelData || '/app/voicecare-hotel');
+  const library = config.ossClient ? openOssLibrary(local, config.ossClient) : local;
 
   async function knowledge(route, payload) {
     if (!config.knowledgeURL) throw new RequestError(503, 'retrieval_unavailable');
@@ -131,6 +138,30 @@ function createStudio(config, state) {
     try {
       const route = req.url;
       if (req.method === 'GET' && route === '/healthz') return json(res, 200, { ok: true });
+      if (route.startsWith('/internal/knowledge/')) {
+        if (!config.ossClient || !equalSecret(req.headers.authorization, `Bearer ${config.knowledgeKey}`)) {
+          throw new RequestError(401, 'worker_required');
+        }
+        if (route.endsWith('/catalog') && req.method === 'GET') {
+          const { body, etag } = await library.catalog();
+          if (req.headers['if-none-match'] === etag) return res.writeHead(304).end();
+          res.writeHead(200, { ETag: etag, 'Content-Type': 'application/json', 'Content-Length': body.length });
+          return res.end(body);
+        }
+        if (route.endsWith('/vectors') && req.method === 'GET') {
+          const archive = await library.vectorArchive();
+          if (!archive) return res.writeHead(404).end();
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': archive.length });
+          return res.end(archive);
+        }
+        if (route.endsWith('/vectors') && req.method === 'PUT') {
+          const bytes = await readBytes(req, vectorLimit);
+          if (bytes.length < 24 || bytes.readUInt32LE(0) !== 0x04034b50) throw new RequestError(400, 'invalid_index');
+          await library.saveVectorArchive(bytes);
+          return res.writeHead(204).end();
+        }
+        throw new RequestError(404, 'not_found');
+      }
       if (req.method === 'POST' && route === `/voicecare-live/api/v1/run/${config.routeId}`) {
         if (!equalSecret(req.headers['x-api-key'], config.relayKey)) throw new RequestError(401, 'relay_key_required');
         const active = state.get().active;
@@ -150,16 +181,17 @@ function createStudio(config, state) {
         return res.end(asset[0]);
       }
       if (route === '/voicecare-studio/api/knowledge' && req.method === 'GET') {
-        return json(res, 200, library.overview());
+        return json(res, 200, await library.overview());
       }
       if (route === '/voicecare-studio/api/knowledge' && req.method === 'POST') {
         if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
         const uploaded = await readBody(req, importLimit);
-        try { return json(res, 200, library.importFile(uploaded)); }
+        try { return json(res, 200, await library.importFile(uploaded)); }
         catch (error) {
           if (['invalid_knowledge_file', 'unsupported_knowledge_file', 'knowledge_capacity'].includes(error.message)) {
             throw new RequestError(422, error.message);
           }
+          if (config.ossClient) throw new RequestError(503, 'storage_unavailable');
           throw error;
         }
       }
@@ -261,6 +293,11 @@ if (require.main === module) {
     throw new Error('Incomplete Studio configuration');
   }
   config.knowledgeURL = env.VOICECARE_KNOWLEDGE_URL;
+  if (env.VOICECARE_OSS_BUCKET) {
+    if ((env.VOICECARE_KNOWLEDGE_INTERNAL_KEY || '').length < 32) throw new Error('Missing VoiceCare knowledge service key');
+    config.knowledgeKey = env.VOICECARE_KNOWLEDGE_INTERNAL_KEY;
+    config.ossClient = new KnowledgeOssClient(env);
+  }
   createStudio(config, openState(env.STUDIO_STATE_FILE || '/data/releases.json')).listen(18082, '0.0.0.0');
 }
 

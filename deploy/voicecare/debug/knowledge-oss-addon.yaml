@@ -1,0 +1,16 @@
+services:
+  langflow:
+    environment:
+      VOICECARE_KNOWLEDGE_OSS_ONLY: "1"
+  studio:
+    env_file:
+      - ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/studio.env
+      - ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/knowledge-oss.env
+    volumes:
+      - hotel-data:/app/voicecare-hotel:ro
+  hotel-knowledge:
+    env_file: ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/knowledge-oss.env
+    environment:
+      VOICECARE_KNOWLEDGE_STORE: http://studio:18082
+    volumes:
+      - hotel-data:/app/voicecare-hotel:ro

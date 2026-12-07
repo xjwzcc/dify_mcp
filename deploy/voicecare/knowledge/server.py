@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import json
 import logging
 import os
@@ -9,6 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import numpy as np
 import onnxruntime as ort
@@ -19,6 +22,32 @@ from hotel_retrieval import rank_passages
 MODEL = "BAAI/bge-small-zh-v1.5"
 REVISION = "bge-small-zh-v1.5-9507db3-int8"
 CATEGORIES = {"hotel", "member", "room", "nearby"}
+VECTOR_LIMIT = 36 * 1024 * 1024
+
+
+class RemoteStorage:
+    def __init__(self, endpoint, key):
+        if len(key) < 32:
+            raise ValueError("Missing knowledge storage key")
+        self.endpoint = endpoint.rstrip("/") + "/internal/knowledge"
+        self.authorization = "Bearer " + key
+
+    def request(self, path, *, payload=None, etag=None, maximum=VECTOR_LIMIT):
+        headers = {"Authorization": self.authorization}
+        if etag:
+            headers["If-None-Match"] = etag
+        request = Request(self.endpoint + path, headers=headers, data=payload,
+                          method="PUT" if payload is not None else "GET")
+        try:
+            with urlopen(request, timeout=20 if payload is not None or path == "/vectors" else 5) as response:
+                data = response.read(maximum + 1)
+                if len(data) > maximum:
+                    raise ValueError("Remote knowledge response exceeds its limit")
+                return data, response.headers.get("ETag")
+        except HTTPError as error:
+            if (path, error.code) in {("/catalog", 304), ("/vectors", 404)}:
+                return None, etag
+            raise
 
 
 class Embedder:
@@ -56,19 +85,27 @@ def text_key(text):
 
 
 class LibraryIndex:
-    def __init__(self, directory, embedder):
+    def __init__(self, directory, embedder, remote=None):
         self.source = directory / "library.json"
         self.cache = directory / "hotel-vectors.npz"
         self.embedder = embedder
+        self.remote = remote
         self.documents = []
         self.stamp = None
+        self.last_check = 0.0
         self.vectors = self.load_vectors()
         self.lock = Lock()
         self.failure = False
 
     def load_vectors(self):
         try:
-            with np.load(self.cache, allow_pickle=False) as archive:
+            path = self.cache
+            if self.remote:
+                data, _ = self.remote.request("/vectors")
+                if data is None:
+                    return {}
+                path = BytesIO(data)
+            with np.load(path, allow_pickle=False) as archive:
                 keys, vectors = archive["keys"], archive["vectors"]
                 if archive["revision"].item() == REVISION and vectors.shape == (len(keys), 512):
                     return dict(zip(keys.tolist(), vectors))
@@ -78,6 +115,16 @@ class LibraryIndex:
 
     def snapshot(self):
         with self.lock:
+            if self.remote:
+                if time.monotonic() - self.last_check >= 1:
+                    data, stamp = self.remote.request("/catalog", etag=self.stamp, maximum=3 * 1024 * 1024)
+                    if data is not None:
+                        documents = json.loads(data)
+                        if not isinstance(documents, list):
+                            raise ValueError("Remote knowledge catalog must be a list")
+                        self.documents, self.stamp = documents, stamp
+                    self.last_check = time.monotonic()
+                return self.documents, self.vectors
             try:
                 current = self.source.stat().st_mtime_ns
             except FileNotFoundError:
@@ -101,15 +148,21 @@ class LibraryIndex:
             keys = pending[cursor:cursor + 4]
             batch = self.embedder.encode([passages[key] for key in keys])
             updated.update(zip(keys, batch))
-        with NamedTemporaryFile(dir=self.cache.parent, delete=False) as temporary:
-            path = Path(temporary.name)
-            try:
-                matrix = np.stack(list(updated.values())) if updated else np.empty((0, 512), dtype=np.float16)
-                np.savez(temporary, revision=REVISION, keys=np.array(list(updated), dtype="U64"), vectors=matrix)
-                temporary.flush()
-                path.replace(self.cache)
-            finally:
-                path.unlink(missing_ok=True)
+        matrix = np.stack(list(updated.values())) if updated else np.empty((0, 512), dtype=np.float16)
+        arrays = {"revision": REVISION, "keys": np.array(list(updated), dtype="U64"), "vectors": matrix}
+        if self.remote:
+            with BytesIO() as output:
+                np.savez_compressed(output, **arrays)
+                self.remote.request("/vectors", payload=output.getvalue(), maximum=0)
+        else:
+            with NamedTemporaryFile(dir=self.cache.parent, delete=False) as temporary:
+                path = Path(temporary.name)
+                try:
+                    np.savez(temporary, **arrays)
+                    temporary.flush()
+                    path.replace(self.cache)
+                finally:
+                    path.unlink(missing_ok=True)
         with self.lock:
             self.vectors = updated
 
@@ -129,7 +182,8 @@ class LibraryIndex:
                  for doc in documents}
         total = sum(len(doc["chunks"]) for doc in documents)
         status = "error" if self.failure else "ready" if sum(ready.values()) == total else "indexing"
-        return {"model": MODEL, "indexed": ready, "state": status, "total": total, "ready": sum(ready.values())}
+        return {"model": MODEL, "storage": "oss" if self.remote else "volume", "indexed": ready,
+                "state": status, "total": total, "ready": sum(ready.values())}
 
     def search(self, query, category, mode, limit, minimum):
         documents, vectors = self.snapshot()
@@ -166,7 +220,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/status":
-            return self.reply(200, self.server.index.status())
+            try:
+                return self.reply(200, self.server.index.status())
+            except (OSError, ValueError):
+                return self.reply(503, {"error": "storage_unavailable"})
         self.reply(404, {"error": "not_found"})
 
     def do_POST(self):
@@ -198,7 +255,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     directory = Path(os.environ.get("VOICECARE_HOTEL_DATA", "/app/voicecare-hotel"))
     embedder = Embedder(Path(os.environ.get("VOICECARE_MODEL_DIR", "/app/knowledge-model")))
-    index = LibraryIndex(directory, embedder)
+    store = os.environ.get("VOICECARE_KNOWLEDGE_STORE")
+    remote = RemoteStorage(store, os.environ.get("VOICECARE_KNOWLEDGE_INTERNAL_KEY", "")) if store else None
+    index = LibraryIndex(directory, embedder, remote)
     Thread(target=index.watch, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", 18085), Handler)
     server.index = index

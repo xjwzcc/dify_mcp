@@ -1,7 +1,9 @@
 # Merge with debug/compose.yaml. The existing Langflow service remains the only runtime.
 services:
   studio:
-    build: ../../../services/voicecare-studio
+    build:
+      context: ../../..
+      dockerfile: services/voicecare-studio/Dockerfile
     env_file: ${VOICECARE_DEBUG_RUNTIME_DIR:?Set VOICECARE_DEBUG_RUNTIME_DIR}/studio.env
     environment:
       STUDIO_LANGFLOW_URL: http://langflow:7860

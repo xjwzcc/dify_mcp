@@ -30,7 +30,9 @@ services:
       - no-new-privileges:true
 
   studio:
-    build: ../../../services/voicecare-studio
+    build:
+      context: ../../..
+      dockerfile: services/voicecare-studio/Dockerfile
     env_file: ${STUDIO_RUNTIME_DIR:?Set STUDIO_RUNTIME_DIR}/studio.env
     environment:
       STUDIO_LANGFLOW_URL: http://langflow:7860

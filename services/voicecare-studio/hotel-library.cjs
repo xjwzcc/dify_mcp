@@ -66,7 +66,7 @@ function openHotelLibrary(dataPath) {
     };
   }
 
-  function importFile({ category, filename, contents }) {
+  function prepareImport({ category, filename, contents }, current) {
     if (!categories.includes(category) || typeof filename !== 'string' || !filename.trim() ||
         filename.length > 120 || /[\/\\\x00-\x1f]/.test(filename) ||
         typeof contents !== 'string' || !contents.trim() || Buffer.byteLength(contents) > textLimit ||
@@ -84,17 +84,22 @@ function openHotelLibrary(dataPath) {
     }
     if (!chunks.length || chunks.length > 350) throw new Error('invalid_knowledge_file');
     const id = createHash('sha256').update(category + '\n' + title).digest('hex');
-    const retained = readJSON(documents).filter(doc => doc.id !== id);
+    const retained = current.filter(doc => doc.id !== id);
     const saved = [...retained, { id, title, category, updated: new Date().toISOString(), chunks }];
     const content = JSON.stringify(saved);
     if (saved.length > 80 || Buffer.byteLength(content) > libraryLimit) throw new Error('knowledge_capacity');
+    return saved;
+  }
+
+  function importFile(upload) {
+    const saved = prepareImport(upload, readJSON(documents));
     const next = documents + '.new';
-    writeFileSync(next, content, { mode: 0o600 });
+    writeFileSync(next, JSON.stringify(saved), { mode: 0o600 });
     renameSync(next, documents);
     return overview(saved);
   }
 
-  return { overview, importFile };
+  return { overview, importFile, prepareImport, readDocuments: () => readJSON(documents) };
 }
 
 module.exports = { openHotelLibrary, importLimit };

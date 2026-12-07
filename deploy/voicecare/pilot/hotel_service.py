@@ -87,6 +87,8 @@ def search_library(category, query, top_k=3):
                 return [(row["title"], row["text"]) for row in json.load(result)["results"]]
         except (OSError, ValueError, KeyError):
             pass
+    if os.environ.get("VOICECARE_KNOWLEDGE_OSS_ONLY") == "1":
+        return []
     rows = rank_passages(load_json("library.json", []), category, query, mode="keyword", limit=limit)
     return [(row["title"], row["text"]) for row in rows]
 

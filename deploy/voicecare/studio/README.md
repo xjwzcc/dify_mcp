@@ -48,3 +48,9 @@ docker compose -f deploy/voicecare/studio/compose.yaml up -d --build studio
 ECS 版工作区在调试 Compose 上叠加 `debug/publish-addon.yaml` 和 `debug/knowledge-addon.yaml`。检索容器使用固定版本的 BGE 中文向量模型，在共享的 `hotel-data` 卷中自动为新增或更新的资料段生成索引。工作流与网页调试使用同一检索服务。索引就绪前，工作流可继续按关键词检索。替换同名资料时，新检索不会返回被替换的旧段落。
 
 「知识库」页可以分别检查混合检索、语义检索和关键词匹配，查看段号、相似度和原文。「工作流」页左侧可选节点，中间编辑字段，右侧试跑草稿和发布。选择「回复 Prompt」，输入「系统 Prompt」，开启「使用 DeepSeek 生成回复」并保存，即可试跑模型问答。工具查询仍使用工作流的已配置话术。完整连线可以用「打开 Langflow 画布」查看和调整。
+
+### 将知识资料持久化到 OSS
+
+在线部署再叠加 `debug/knowledge-oss-addon.yaml`，将 `knowledge/oss.env.example` 所列配置写入私有运行目录中的 `knowledge-oss.env`。使用同地域私有桶、独立的 `voicecare/knowledge/v1/` 前缀和 `knowledge/oss-policy.json` 所列最小权限。角色凭据通过 ECS IMDSv2 刷新。临时凭据和工作区内部验证密钥不得写入 Git。
+
+OSS 保存原始上传文件、当前切分目录和向量索引，上传对象使用 OSS 服务端加密。切换时，由单实例 Studio 在 OSS 目录尚为空时读入已有的段落文件，存入并验证后再确认可用。旧版本没有保留原文件字节的资料只迁移已解析段落。索引服务从 OSS 加载或重建向量，并在 OSS 提交成功后显示已索引。Studio 和索引服务把旧资料卷挂载为只读，用于一次性迁移和读取已有反馈。会话和反馈按当前工作区流程管理。

@@ -1,0 +1,9 @@
+**
+!storage/
+!storage/oss.cjs
+!services/
+!services/voicecare-studio/
+!services/voicecare-studio/*.cjs
+!services/voicecare-studio/web/
+!services/voicecare-studio/web/**
+services/voicecare-studio/*.test.cjs

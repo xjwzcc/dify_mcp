@@ -39,6 +39,7 @@ async function request(path, input) {
       unsupported_knowledge_file: '请选择 TXT、MD 或 JSON 文件。',
       knowledge_capacity: '资料已达到容量上限，请用较小的同名文件更新。',
       retrieval_unavailable: '检索服务暂不可用，请稍后重试。',
+      storage_unavailable: 'OSS 暂时无法确认保存，请稍后重试。',
     };
     throw new Error(errors[data.error] || '资料请求失败，请重试。');
   }
@@ -49,8 +50,9 @@ async function refreshIndex() {
   clearTimeout(polling);
   try {
     progress = await request('/index');
-    get('index-state').textContent = progress.state === 'error' ? '索引暂时失败，系统会重试'
+    const state = progress.state === 'error' ? '索引暂时失败，系统会重试'
       : progress.state === 'ready' ? `已索引 ${progress.ready} 段` : `正在索引 ${progress.ready}/${progress.total} 段`;
+    get('index-state').textContent = progress.storage === 'oss' ? `私有 OSS · ${state}` : state;
     if (progress.state !== 'ready') polling = setTimeout(refreshIndex, 2500);
   } catch {
     progress = null;

@@ -1,0 +1,15 @@
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["oss:GetBucketAcl"],
+      "Resource": ["acs:oss:*:*:forcc-hangzhou"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["oss:GetObject", "oss:PutObject"],
+      "Resource": ["acs:oss:*:*:forcc-hangzhou/voicecare/knowledge/v1/*"]
+    }
+  ]
+}
