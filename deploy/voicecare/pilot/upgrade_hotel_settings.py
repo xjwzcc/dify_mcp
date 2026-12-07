@@ -28,6 +28,8 @@ LEGACY_POSITIONS = {
 
 
 def replacement_type(legacy_type):
+    if legacy_type == "VoiceCareHotelReply":
+        return "VoiceCareHotelPromptReply"
     if legacy_type == "VoiceCareWeather":
         return "VoiceCareEditableHotelWeather"
     return legacy_type.replace("VoiceCareHotel", "VoiceCareEditableHotel", 1)

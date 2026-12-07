@@ -69,3 +69,9 @@ publish.addEventListener('click', async () => {
   } catch (error) { status.textContent = error.message; }
   finally { verified = null; setBusy(false); }
 });
+
+document.addEventListener('draft-saved', () => {
+  verified = null;
+  publish.disabled = true;
+  status.textContent = '草稿有更新，请重新验证后发布。';
+});

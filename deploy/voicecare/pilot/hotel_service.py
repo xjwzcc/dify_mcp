@@ -9,9 +9,11 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 import unicodedata
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from agent_intents import detect_intent
+from hotel_retrieval import rank_passages
 
 HOTEL = "南京老门东金陵文璟酒店"
 ADDRESS = "南京市秦淮区夫子庙街道边营43号"
@@ -72,45 +74,21 @@ def key_for(message):
     return sha256(f"{message.flow_id or ''}:{message.session_id}".encode()).hexdigest()
 
 
-def terms(text):
-    words = re.findall(r"[a-z0-9]{2,}|[\u3400-\u9fff]+", unicodedata.normalize("NFKC", text).lower())
-    return {token for word in words
-            for token in ([word] if word.isascii() or len(word) < 2
-                          else (word[i:i + 2] for i in range(len(word) - 1)))
-            if token not in {"酒店", "请问", "小璟", "怎么", "可以", "一下", "附近", "周边", "有什", "什么"}}
-
-
-TOPICS = (
-    ("早餐", "早饭", "早膳"), ("停车", "车位", "泊车"), ("会员", "积分", "权益"),
-    ("大床", "双床", "床型"), ("亲子", "儿童"), ("寄存", "行李"),
-    ("入住", "退房", "离店"), ("餐饮", "美食", "小吃"), ("交通", "地铁", "公交"),
-)
-
-
-def topics(text):
-    return {i for i, alternatives in enumerate(TOPICS) if any(word in text for word in alternatives)}
-
-
 def search_library(category, query, top_k=3):
     if category not in CATEGORIES:
         return []
-    query_terms = terms(query)
-    query_topics = topics(query)
-    scored = []
-    for doc in load_json("library.json", []):
-        if doc.get("category") != category:
-            continue
-        for chunk in doc["chunks"]:
-            strong = sum(keyword.casefold() in query.casefold() for keyword in chunk.get("keywords", []))
-            content = chunk["text"]
-            overlap = query_terms & terms(content)
-            matching_topics = query_topics & topics(content)
-            if strong or matching_topics or len(overlap) >= 2 or (len(overlap) == 1 and len(query_terms) <= 2):
-                score = strong * 6 + len(matching_topics) * 2 + len(overlap) + len(query_terms & terms(doc["title"])) * 0.5
-                scored.append((score, doc["title"], content))
-    ranked = sorted(scored, key=lambda hit: hit[0], reverse=True)
-    unique = dict.fromkeys((title, content) for _, title, content in ranked)
-    return list(unique)[:max(1, min(top_k, 5))]
+    limit = max(1, min(top_k, 5))
+    endpoint = os.environ.get("VOICECARE_KNOWLEDGE_URL")
+    if endpoint:
+        data = json.dumps({"category": category, "query": query[:2000], "limit": limit}).encode()
+        try:
+            request = Request(endpoint + "/search", data=data, headers={"Content-Type": "application/json"})
+            with urlopen(request, timeout=4) as result:
+                return [(row["title"], row["text"]) for row in json.load(result)["results"]]
+        except (OSError, ValueError, KeyError):
+            pass
+    rows = rank_passages(load_json("library.json", []), category, query, mode="keyword", limit=limit)
+    return [(row["title"], row["text"]) for row in rows]
 
 
 def knowledge_reply(category, query, top_k=3):

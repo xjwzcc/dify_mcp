@@ -1,0 +1,26 @@
+services:
+  langflow:
+    environment:
+      VOICECARE_KNOWLEDGE_URL: http://hotel-knowledge:18085
+  studio:
+    environment:
+      VOICECARE_KNOWLEDGE_URL: http://hotel-knowledge:18085
+  hotel-knowledge:
+    build:
+      context: ..
+      dockerfile: knowledge/Dockerfile
+      args:
+        LANGFLOW_IMAGE: ${VOICECARE_DEBUG_BASE_IMAGE:-langflowai/langflow:1.13.5}
+    volumes:
+      - hotel-data:/app/voicecare-hotel
+    mem_limit: 240m
+    memswap_limit: 240m
+    cpus: 0.65
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

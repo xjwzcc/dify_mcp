@@ -42,3 +42,9 @@ docker compose -f deploy/voicecare/studio/compose.yaml up -d --build studio
 在运行 VoiceCare 网关的 ECS 私有运行目录写入 `studio-relay.env`。其中 `LANGFLOW_FLOW_ID` 对应工作区的 `STUDIO_ROUTE_ID`，`LANGFLOW_API_KEY` 对应 `STUDIO_RELAY_KEY`。设置 `VOICECARE_STUDIO_RELAY_URL` 为 `https://<工作区域名>/voicecare-live`，在已有的 Compose 参数后加上 `studio/gateway-override.yaml`，只重建 `voicecare-gateway`。APK 使用原 URL 和原访客会话协议。
 
 验收时在浏览器改一个可识别的回答，运行验证并发布，再用公网试聊页和 APK 客户端提问。切换前记录当前网关配置。若首次迁移需要回切，移除最后添加的 Compose 覆盖文件，并以原配置重建 `voicecare-gateway`。
+
+## 知识索引与节点配置
+
+ECS 版工作区在调试 Compose 上叠加 `debug/publish-addon.yaml` 和 `debug/knowledge-addon.yaml`。检索容器使用固定版本的 BGE 中文向量模型，在共享的 `hotel-data` 卷中自动为新增或更新的资料段生成索引。工作流与网页调试使用同一检索服务。索引就绪前，工作流可继续按关键词检索。替换同名资料时，新检索不会返回被替换的旧段落。
+
+「知识库」页可以分别检查混合检索、语义检索和关键词匹配，查看段号、相似度和原文。「工作流」页左侧可选节点，中间编辑字段，右侧试跑草稿和发布。选择「回复 Prompt」，输入「系统 Prompt」，开启「使用 DeepSeek 生成回复」并保存，即可试跑模型问答。工具查询仍使用工作流的已配置话术。完整连线可以用「打开 Langflow 画布」查看和调整。

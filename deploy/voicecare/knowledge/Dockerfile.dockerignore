@@ -1,0 +1,6 @@
+**
+!knowledge/
+!knowledge/fetch_model.py
+!knowledge/server.py
+!pilot/
+!pilot/hotel_retrieval.py

@@ -5,6 +5,7 @@ const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { createServer } = require('node:http');
 const { join } = require('node:path');
 const { openHotelLibrary, importLimit } = require('./hotel-library.cjs');
+const { openDraft, applyChanges } = require('./draft-editor.cjs');
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const inputLimit = 16_384;
@@ -76,6 +77,7 @@ function openState(path) {
 function createStudio(config, state) {
   const assets = new Map([
     ['/voicecare-studio/', ['index.html', 'text/html']],
+    ['/voicecare-studio/editor.js', ['editor.js', 'application/javascript']],
     ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
     ['/voicecare-studio/style.css', ['style.css', 'text/css']],
     ['/voicecare-studio/knowledge.html', ['knowledge.html', 'text/html']],
@@ -84,21 +86,41 @@ function createStudio(config, state) {
   let checking = false;
   const library = openHotelLibrary(config.hotelData || "/app/voicecare-hotel");
 
-  async function langflow(route, key, payload, timeout = 40_000) {
+  async function knowledge(route, payload) {
+    if (!config.knowledgeURL) throw new RequestError(503, 'retrieval_unavailable');
+    try {
+      const response = await fetch(new URL(route, config.knowledgeURL), {
+        method: payload ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' },
+        body: payload ? JSON.stringify(payload) : undefined, redirect: 'error', signal: AbortSignal.timeout(7000),
+      });
+      if (!response.ok) { await response.body?.cancel(); throw new Error('Knowledge request failed'); }
+      return await response.json();
+    } catch { throw new RequestError(503, 'retrieval_unavailable'); }
+  }
+
+  async function langflow(route, key, payload, timeout = 40_000, version) {
     try {
       const response = await fetch(`${config.langflow}/api/v1/${route}`, {
-        method: payload === undefined ? 'GET' : 'POST',
-        headers: { 'x-api-key': key, 'Content-Type': 'application/json', Accept: 'application/json' },
+        method: version ? 'PATCH' : payload === undefined ? 'GET' : 'POST',
+        headers: { 'x-api-key': key, 'Content-Type': 'application/json', Accept: 'application/json',
+          ...(version ? { 'If-Match': version } : {}) },
         body: payload === undefined ? undefined : JSON.stringify(payload),
         signal: AbortSignal.timeout(timeout), redirect: 'error',
       });
-      if (!response.ok) { await response.body?.cancel(); throw new Error('Langflow request failed'); }
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (version && [409, 412].includes(response.status)) throw new RequestError(409, 'draft_changed');
+        throw new Error('Langflow request failed');
+      }
       return await response.json();
-    } catch { throw new RequestError(502, 'langflow_error'); }
+    } catch (error) {
+      if (error instanceof RequestError) throw error;
+      throw new RequestError(502, 'langflow_error');
+    }
   }
 
-  async function run(id, input) {
-    const result = await langflow(`run/${id}`, config.releaseKey, input);
+  async function run(id, input, key = config.releaseKey) {
+    const result = await langflow(`run/${id}`, key, input);
     const answers = result.outputs?.flatMap(group => group.outputs || [])
       .map(output => output.results?.message?.text).filter(value => typeof value === 'string' && value.trim());
     if (result.session_id !== input.session_id || answers?.length !== 1) throw new RequestError(502, 'invalid_flow_reply');
@@ -140,6 +162,42 @@ function createStudio(config, state) {
           }
           throw error;
         }
+      }
+      if (route === '/voicecare-studio/api/knowledge/index' && req.method === 'GET') {
+        return json(res, 200, await knowledge('/status'));
+      }
+      if (route === '/voicecare-studio/api/knowledge/search' && req.method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const input = await readBody(req);
+        const query = textField(input.query);
+        const { category, mode, limit, minimum } = input;
+        if (!['', 'hotel', 'member', 'room', 'nearby'].includes(category)
+            || !['hybrid', 'semantic', 'keyword'].includes(mode)
+            || !Number.isInteger(limit) || limit < 1 || limit > 10
+            || !Number.isFinite(minimum) || minimum < .3 || minimum > .95) {
+          throw new RequestError(400, 'invalid_input');
+        }
+        return json(res, 200, await knowledge('/search', { query, category, mode, limit, minimum }));
+      }
+      if (route === '/voicecare-studio/api/draft' && ['GET', 'PATCH'].includes(req.method)) {
+        if (req.method === 'PATCH' && req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const path = `flows/${config.draftId}`;
+        const draft = await langflow(path, config.draftKey);
+        if (draft.id !== config.draftId || !openDraft(draft)) throw new RequestError(422, 'invalid_draft');
+        if (req.method === 'GET') return json(res, 200, openDraft(draft));
+        const input = await readBody(req, 65536);
+        if (input.version !== draft.version_token) throw new RequestError(409, 'draft_changed');
+        const graph = applyChanges(draft, input);
+        if (!graph) throw new RequestError(400, 'invalid_input');
+        const updated = await langflow(path, config.draftKey, { data: graph }, 20_000, draft.version_token);
+        return json(res, 200, openDraft(updated));
+      }
+      if (route === '/voicecare-studio/api/preview' && req.method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const input = await readBody(req);
+        const answer = await run(config.draftId, { input_value: textField(input.question), input_type: 'chat',
+          output_type: 'chat', session_id: randomUUID() }, config.draftKey);
+        return json(res, 200, { answer });
       }
       if (req.method === 'GET' && route === '/voicecare-studio/api/status') {
         return json(res, 200, { draft: `/flow/${config.draftId}`, ...state.get() });
@@ -202,6 +260,7 @@ if (require.main === module) {
       !config.origin.startsWith('https://') || config.relayKey.length < 32 || config.proxyKey.length < 32) {
     throw new Error('Incomplete Studio configuration');
   }
+  config.knowledgeURL = env.VOICECARE_KNOWLEDGE_URL;
   createStudio(config, openState(env.STUDIO_STATE_FILE || '/data/releases.json')).listen(18082, '0.0.0.0');
 }
 
