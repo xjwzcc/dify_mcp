@@ -1,0 +1,125 @@
+/* 嵌入酒店人力资源系统：隐藏自身侧栏与顶栏，沿用系统深绿/米白/金色与字号节奏。 */
+body.operations{
+  --ui-font:"Microsoft YaHei",system-ui,sans-serif;
+  --green:#142d38;--teal:#12796c;--lime:#d5aa61;--gold:#d5aa61;
+  --bg:#f3f6f7;--paper:#fff;--ink:#203541;--muted:#72838b;--line:#e0e8eb;
+  --red:#ba4750;--amber:#94600f;--shadow:0 2px 10px #2035410a;
+  background:#f3f6f7;color:#203541;font-size:14px;line-height:1.7;
+}
+body.operations .sidebar,body.operations .topbar{display:none!important}
+body.operations .shell{margin-left:0;padding-top:0}
+body.operations main{padding:0 0 6px;max-width:none;margin:0}
+body.operations .operations-job{max-width:none}
+body.operations .operations-job.with-score{grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr)}
+body.operations .page-head{margin:0 0 14px;align-items:center;gap:12px;justify-content:flex-end}
+body.operations .page-head h1,body.operations .page-head p{display:none}
+body.operations .panel{border:1px solid var(--line);border-radius:10px;padding:20px;box-shadow:none}
+body.operations .panel+.panel{margin-top:16px}
+body.operations .panel h2,body.operations .panel-head h2{font-size:17px;color:#203541}
+body.operations .panel h3,body.operations .form-section>h3{font-size:15px;color:#203541}
+body.operations p,body.operations .panel p{font-size:13.5px;line-height:1.75;color:#3c5059}
+body.operations label,body.operations .field>span{font-size:12.5px;color:#52646d}
+body.operations input,body.operations textarea,body.operations select{font-size:13px;padding:8px 10px}
+body.operations table th,body.operations table td{font-size:13px;padding:10px 11px}
+body.operations table th{background:#f2f5f6;color:#647b86}
+body.operations .btn{font-size:12.5px;padding:9px 15px;border-radius:7px;background:var(--teal)}
+body.operations .btn:hover{background:#0f6a5f}
+body.operations .btn.secondary{background:#e8f0f1;color:#203541;border-color:transparent}
+body.operations .btn.secondary:hover{background:#dfeaec}
+body.operations .btn.small{font-size:11.5px;padding:5px 10px}
+body.operations .badge{font-size:11.5px;border-radius:20px;background:#e4f3ee;color:#18705b}
+body.operations .badge.gray{background:#eef1f3;color:#647b86}
+body.operations .badge.amber{background:#fff1d8;color:#94600f}
+body.operations .badge.red{background:#fce8e8;color:#ba4750}
+body.operations .score-summary strong{font-size:36px}
+body.operations .score-summary>span{font-size:15px}
+body.operations .progress-track{height:6px;border-radius:6px;background:#e7edee}
+body.operations .progress-track span{background:var(--teal)}
+body.operations .channel-grid{gap:14px}
+body.operations .channel-card{padding:18px;border-radius:10px}
+body.operations .bottom-note{font-size:11px;color:#8a9aa2;margin-top:14px;padding-top:10px;border-top:1px dashed #e0e8eb}
+body.operations #toast{left:50%;transform:translateX(-50%);background:#153e38;border-radius:9px;font-size:12.5px}
+body.operations dialog{border-radius:12px}
+body.operations .dialog-header h2{font-size:16px}
+body.operations .resume-list-item{border-radius:8px}
+body.operations .operations-inbox-header span{font-size:12px}
+body.operations .metric-entry-table td:nth-child(2){font-size:12px}
+body.operations .case-record,body.operations .module-score{border-radius:8px}
+body.operations .toolbar{gap:12px}
+body.operations .filter-tabs{background:#eef2f3;border-radius:9px;padding:4px;gap:2px}
+body.operations .filter-tabs button{color:#52646d;border-radius:6px;font-size:12.5px;padding:7px 12px}
+body.operations .filter-tabs button.active{background:#14333d;color:#fff}
+body.operations .search input{border:1px solid #e0e8eb;border-radius:7px;background:#fff;height:36px;font-size:13px}
+body.operations .resume-list-item.selected{background:#eef4f5}
+body.operations .resume-list-item:hover{background:#f4f8f9}
+body.operations .resume-list-item{border-bottom:1px solid #eef1f3}
+/* 统一配色：把仿真系统自带的橄榄绿收敛到系统的深绿/青绿/金色 */
+body.operations .assessment-total{background:#f8f5ee;border:1px solid #eee4cf;border-radius:10px}
+body.operations .assessment-total b{color:#142d38;font:48px/1.3 Georgia,serif}
+body.operations .assessment-total span{color:#8a7a55;font-size:14px}
+body.operations .dimension{border-bottom:1px solid #eef1f3}
+body.operations .dimension h3{color:#203541}
+body.operations .dimension>.row>b{color:#12796c}
+body.operations .score-detail b{color:#203541;font-weight:600}
+body.operations .score-detail p{color:#52646d}
+body.operations .achieved{color:#12796c}
+body.operations .deduction{color:#ba4750}
+body.operations .score-method{color:#8a9aa2}
+body.operations .muted{color:#72838b}
+body.operations .form-section>h3{color:#203541;font-size:15px;font-weight:600}
+body.operations .form-section{border-color:#eef1f3}
+body.operations .panel h3{color:#203541}
+body.operations table td{color:#3c5059}
+body.operations .operations-inbox-header{background:#eef2f3;border-color:#e0e8eb;color:#52646d;font-size:13px;border-radius:9px}
+body.operations .person-avatar{background:#e8f0f1;color:#12796c}
+body.operations .resume-list-item{background:#fff}
+body.operations .resume-list-item b{color:#203541}
+body.operations .resume-list-item p{color:#72838b}
+body.operations .resume-detail-head h2{color:#203541;font-size:23px}
+body.operations .resume-detail-head p{color:#72838b}
+body.operations .resume-facts span{color:#8a9aa2}
+body.operations .resume-facts b{color:#3c5059;font-weight:600}
+body.operations .resume-section h3{color:#203541;font-weight:600;font-size:15px}
+body.operations .resume-section article b{color:#203541;font-weight:600}
+body.operations .resume-section p{color:#3c5059;font-size:13.5px}
+body.operations .resume-section{border-color:#eef1f3}
+body.operations .inline-assessment>h3{color:#203541;font-size:15px}
+body.operations .decision-choice{color:#52646d;border-color:#e0e8eb;border-radius:8px}
+body.operations .decision-choice:has(input:checked){border-color:#12796c;background:#e4f3ee;color:#12796c}
+body.operations .reason-toggle{background:#f6f8f9;border-color:#e0e8eb;color:#52646d;border-radius:6px}
+body.operations .reason-toggle:has(input:checked){border-color:#bfe0d8;background:#e4f3ee;color:#12796c}
+body.operations .channel-card h3{color:#203541}
+body.operations .channel-card p{color:#72838b;font-size:13px}
+body.operations .channel-price{color:#142d38;font-size:26px}
+body.operations .channel-price small{color:#8a9aa2}
+body.operations .channel-numbers{color:#72838b;border-color:#eef1f3}
+body.operations .channel-numbers b{color:#203541}
+body.operations .channel-budget .row>b{color:#142d38;font-size:16px}
+body.operations .channel-card.selected{border-color:#12796c;background:#f3faf8}
+body.operations .review-top,.body.operations .review-data{gap:16px}
+body.operations .shortlist-row{border-color:#eef1f3}
+body.operations .shortlist-row b{color:#203541}
+body.operations .shortlist-row p{color:#72838b}
+body.operations .summary-counts{color:#72838b}
+body.operations .summary-counts b{color:#12796c}
+body.operations .indicator-card{background:#fff;border-color:#e0e8eb;border-radius:9px}
+body.operations .indicator-card.below{background:#fdf6ea;border-color:#f0e2c6}
+body.operations .indicator-card>span{color:#72838b}
+body.operations .indicator-card>b{color:#142d38;font:26px/1.6 Georgia,serif}
+body.operations .indicator-card.below>b{color:#94600f}
+body.operations .indicator-card p,body.operations .indicator-card>small{color:#8a9aa2}
+body.operations .funnel-row{color:#52646d}
+body.operations .funnel-row b{color:#203541}
+body.operations .funnel-row small{color:#8a9aa2}
+body.operations .interview-question{border-color:#eef1f3}
+body.operations .interview-question p{color:#52646d;font-size:13px}
+body.operations .reflection textarea{font-size:13px}
+body.operations .management-bar{background:#f8f5ee;border-color:#eee4cf;border-radius:9px}
+body.operations .management-bar>b{color:#8a7a55}
+body.operations .dialog-content{font-size:13.5px}
+body.operations .dialog-content p{font-size:13.5px}
+body.operations .preview-section h3{color:#203541}
+body.operations .preview-section p{color:#52646d;font-size:13px}
+body.operations .document-head h2{color:#203541;font-size:21px}
+body.operations .document-block p{font-size:13px}
+@media(max-width:900px){body.operations main{padding:0 0 4px}body.operations .page-head h1{font-size:19px}}

@@ -617,19 +617,15 @@
 
   function taskProgress(s, id) {
     if (id === 'task1') {
-      const jobs = v2Jobs(s), ds = jobs.filter(designed).length;
-      const pub = new Set(jobs.filter(j => j.published).map(j => j.dept)).size;
-      const cs = (s.candidates || []).filter(c => isV2Job(candidateJob(s, c)));
-      const screened = cs.filter(c => Number(c.score) > 0 && String(c.note || '').trim().length >= 20).length;
-      const interviewed = cs.filter(interviewDone).length;
-      const hired = cs.filter(c => c.stage === '已录用');
-      const qualifiedDepts = new Set(hired.filter(c => qualified(s, c)).map(c => candidateJob(s, c).dept));
-      const hiredDepts = new Set(hired.map(c => candidateJob(s, c).dept));
-      const allQualified = hired.length > 0 && hired.every(c => qualified(s, c));
-      return {
-        checks: [ds >= 9, pub >= 3, screened >= 12, interviewed >= 3, hiredDepts.size >= 3 && allQualified],
-        score: Math.min(100, 20 + Math.min(9, ds) * 3 + Math.min(3, pub) * 4 + Math.min(12, screened) * 2 + Math.min(3, interviewed) * 5 + Math.min(3, qualifiedDepts.size) * 7)
-      };
+      // 招聘管理已切换为六环节仿真，评分直接取各环节提交成绩。
+      const v = s.recruitmentV4 || {}, mods = v.moduleAssessments || {};
+      const stage = key => key === 'job' ? (v.assessment ? Number(v.assessment.total) || 0 : null) : (mods[key] ? Number(mods[key].total) || 0 : null);
+      const decided = Object.values(v.screening || {}).filter(x => x && ['A', 'B', 'C'].includes(x.decision)).length;
+      const invitations = Object.keys(v.invitations || {}).length;
+      const records = Object.keys(v.selectionRecords || {}).length;
+      const checks = [stage('job') !== null, stage('channels') !== null, decided >= 10, stage('measurements') !== null && invitations >= 1, records >= 1 && stage('reports') !== null];
+      const total = ['job', 'channels', 'screening', 'measurements', 'selection', 'reports'].reduce((a, k) => a + (stage(k) || 0), 0);
+      return { checks, score: Math.round(total / 6) };
     }
     if (id === 'task2') {
       const e = (s.employees || []).find(x => x.id === 'E0002');
@@ -689,7 +685,7 @@
   }
 
   const TASK_DEFS = [
-    { id: 'task1', title: '岗位体系设计与旺季招聘', sub: '前厅、客房、餐饮三个部门同时补充员工、主管、经理岗位，完成从岗位说明书到录用的完整链条。', steps: ['完成9个岗位的职责、任职资格、薪酬范围与3道面试问题设计', '每个部门至少发布1个岗位', '至少筛选12份简历，记录匹配证据与追问问题', '至少完成3场结构化面试，每场6题（3道岗位题+3道专业题），逐题记录回答与评分', '每个部门至少录用1人，录用者达到岗位经验与技能基准'], pages: ['recruit'], knowledge: '岗位说明书是筛选、面试和录用的一致依据；招聘质量会同时影响服务、绩效和流失。', module: 'recruit' },
+    { id: 'task1', title: '招聘管理六环节仿真', sub: '从招聘需求、渠道、简历筛选、测评到甄选录用与数据报表，走完招聘闭环并提交各环节评分。', steps: ['完成招聘需求岗位说明书并提交评分', '选择招聘渠道并提交渠道方案评分', '完成10份简历的筛选结论与依据', '为A类候选人发送邀约并完成测评评分', '完成甄选录用记录并提交数据报表评分'], pages: ['recruit'], knowledge: '招聘是“需求—渠道—筛选—测评—甄选—复盘”的闭环；每个环节的评分都要有证据，数据报表用来检验前端决策。', module: 'recruit' },
     { id: 'task2', title: '旺季排班与缺岗协调', sub: '王晓雨请假，前厅部周二夜班空缺；同时要核对客流需求、周工时和加班补偿。', steps: ['设置本周前厅客流与早中夜班最低人数', '将王晓雨本周排班全部调整为休', '安排在职同事补足周二夜班且无夜转早冲突', '为替班员工登记至少8小时加班及审批依据'], pages: ['schedule', 'payroll'], knowledge: '请假替班要同时核对覆盖人数、休息间隔、周工时与工资补偿，不能以排班代替加班审批。', module: 'schedule' },
     { id: 'task3', title: '客房绩效评价与改进面谈', sub: '周静（E0005）客房抽检由92分降至76分、投诉2次、技能测试80分，需要完成考核与部门校准。', steps: ['设置3项KPI且权重合计100%', '依据抽检76、服务70、技能80分完成评价', '记录原因、改进措施、复盘日期与面谈纪要', '完成客房部绩效校准，说明A—E分布与依据'], pages: ['performance'], knowledge: '绩效评价要以事实和标准为基础；校准用于减少宽严不一，面谈要形成可执行的改进计划。', module: 'performance' },
     { id: 'task4', title: '员工关系综合处置', sub: '合同续签、组织调岗、违纪处理、排班申诉和离职争议同时发生，需要逐项留下程序证据。', steps: ['完成6名合同到期员工的续签/终止评估', '完成预订员调岗的协商、薪酬保护与生效记录', '完成迟到代打卡违纪的事实、听证、处理和申诉记录', '完成排班不公申诉的调查、补救与预防记录', '完成郑涛离职流程并合规处理20小时加班争议'], pages: ['relations'], knowledge: '员工关系处理要区分事实、制度、程序和员工权益；调岗、违纪、申诉和离职都不能只用一句“已处理”。', module: 'relations' },

@@ -78,7 +78,7 @@
         <div class="bar" style="margin:20px 0"><span style="width:${n / p.checks.length * 100}%"></span></div>
         <div class="row">${t.pages.map(pg => `<button class="secondary" onclick="go('${pg}')">前往${NAV.find(n => n[0] === pg)[2]}</button>`).join('')}<button onclick="submitTask('${t.id}')">${r ? '查看评分' : '提交评分'}</button></div></section>`;
       }).join('')}</div>` + assignedScenarioHtml() +
-      `<section class="card" style="margin-top:20px"><h3>评分口径</h3><p>招聘：9份岗位设计、3个部门发布、12份简历筛选、3场结构化面试（每场6题）、3个部门合格录用；排班：客流需求、请假清空、夜班覆盖、加班审批；绩效：KPI、证据、面谈与部门校准；员工关系：合同、调岗、违纪、申诉、离职争议五项程序；薪酬：3名员工的应发、扣项与实发逐项复核；培训：9个岗位—职级组合与课程报名。</p><p class="muted smalltext">任务只读取服务器已保存的业务状态，不通过点击按钮或前端声明授予分数。</p></section>` +
+      `<section class="card" style="margin-top:20px"><h3>评分口径</h3><p>招聘：六环节仿真（招聘需求、招聘渠道、简历筛选、测评管理、甄选与录用、数据报表）各 100 分，任务总分取六环节平均，并要求需求、渠道、10 份简历结论、测评、甄选与报表依次完成；排班：客流需求、请假清空、夜班覆盖、加班审批；绩效：KPI、证据、面谈与部门校准；员工关系：合同、调岗、违纪、申诉、离职争议五项程序；薪酬：3名员工的应发、扣项与实发逐项复核；培训：9个岗位—职级组合与课程报名。</p><p class="muted smalltext">任务只读取服务器已保存的业务状态，不通过点击按钮或前端声明授予分数。</p></section>` +
       `<input id="migrateFile" type="file" accept=".json" hidden onchange="migrateFile(this)">`;
   };
 
@@ -440,10 +440,19 @@
     }
     if (tab === 'employees') return viewerTable((s.employees || []).map(e => [esc(e.name), esc(e.dept), esc(e.role), `<span class="hr-pill ${e.status === '离职' ? 'bad' : e.status === '请假' ? 'warn' : ''}">${esc(e.status)}</span>`, money(e.base), esc(e.join), esc(e.contract), `${esc(e.ot || 0)}h`, e.nightQualified === false ? '<span class="hr-pill warn">夜班未训练</span>' : '已训练']), ['员工', '部门', '岗位', '状态', '月工资', '入职', '合同到期', '加班', '夜班']);
     if (tab === 'recruit') {
-      const jobs = HR.v2Jobs(s);
-      return `<h3>岗位设计详情</h3><p class="smalltext muted">以下内容直接读取学生保存的岗位说明书；“待填写”表示学生尚未填写，不是教师端未加载。</p>${viewerJobCards(s)}<h3 style="margin-top:18px">招聘进度与候选人</h3>` +
-        viewerTable(jobs.map(j => [esc(j.title + ' · ' + j.level), esc(j.dept), HR.designed(j) ? '<span class="hr-pill">已设计</span>' : '<span class="hr-pill warn">待设计</span>', j.published ? '已发布' : '未发布', `${s.candidates.filter(c => c.job === j.id && c.stage === '已录用').length}/${j.count}`]), ['岗位', '部门', '设计', '发布', '录用']) +
-        viewerTable(s.candidates.filter(c => jobs.some(j => j.id === c.job)).map(c => [esc(c.name), esc(HR.jobById(s, c.job)?.title || ''), `${c.exp}年 / ${c.skill}`, c.score || '—', esc(c.stage), esc((c.interviewRecords || []).length + '题')]), ['候选人', '岗位', '经验/技能', '筛选', '进度', '面试']);
+      const b = window.RecruitScore ? RecruitScore.build(s.recruitmentV4) : null;
+      const head = `<h3>招聘管理六环节评分</h3><p class="smalltext muted">数据来自学生在“招聘管理”六个环节的提交评分（每环节 100 分），图表与建议由教师端实时生成。</p>`;
+      if (!b || !b.started) return head + '<p class="muted">该学生尚未在招聘管理仿真中提交任何环节。</p>';
+      const c = b.counts;
+      return head + (window.recruitViewerHtml ? window.recruitViewerHtml(s) : '') +
+        `<h3 style="margin-top:18px">过程数据</h3>` +
+        viewerTable([
+          ['简历筛选', `${c.screeningDecided}/10 份已保存结论`, `A ${c.screeningA} · B ${c.screeningB} · C ${c.screeningC}`],
+          ['面试邀约', `${c.invitations} 人`, c.screeningA ? `A 类 ${c.screeningA} 人中的 ${c.invitations} 人已发送` : '尚无 A 类候选人'],
+          ['测评问卷', `${c.measurementsDone} 人完成两份`, 'MBTI 20 题 + 贝尔宾 18 题'],
+          ['甄选与录用', `${c.selectionSaved} 条记录`, `Offer ${c.offers} 人 · 到岗 ${c.onboarded} 人`],
+          ['数据报表', c.reportSubmitted ? '<span class="hr-pill">已提交</span>' : '<span class="hr-pill warn">未提交</span>', '七项比率 RPT-202610']
+        ], ['环节', '完成情况', '说明']);
     }
     if (tab === 'schedule') return viewerTable(s.employees.filter(e => e.status !== '离职').slice(0, 80).map(e => { const a = s.shifts['2026-10-19_' + e.id] || []; return [esc(e.name) + '<br><small class="muted">' + esc(e.dept) + '</small>', esc(e.status), ...a, e.ot + 'h']; }), ['员工', '状态', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '加班']) + '<p class="smalltext muted">仅展示保存的 2026-10-19 周班表，最多80人；与学生端排班页使用同一份周班表数据。</p>';
     if (tab === 'payroll') return viewerTable((s.payrollCases || []).map(c => { const r = (s.payrollReviews || {})[c.employeeId]; return [esc(c.name), esc(c.role), money(c.expected.gross), r ? money(r.gross) : '待复核', money(c.expected.net), r ? money(r.net) : '待复核', r ? '<span class="hr-pill">已复核</span>' : '<span class="hr-pill warn">待复核</span>']; }), ['员工', '岗位', '系统应发', '学生应发', '系统实发', '学生实发', '状态']);

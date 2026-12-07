@@ -120,6 +120,8 @@ async function refreshOnline(){
  const r=await api(session.demo?'/hotel/api/teacher/demo/session':'/hotel/api/session');
  // A user may edit or switch accounts while this read is in flight.
  if(!window.TeachingIdleSync.active()||!session||session.id!==identity||net.sending||net.conflict||net.pending.length||JSON.stringify(state())!==net.ack)return;
+ // 招聘管理内嵌仿真自行维持页面状态，轮询时不要重建 iframe。
+ if(page==='recruit'){syncStatus('招聘数据已自动保存');return;}
  db.assignments=r.assignments;
  if(r.student.version>net.version){if($('#modal').open)return;applySnapshot(r);}
  if(!session.demo&&window.refreshLearning)await refreshLearning();
