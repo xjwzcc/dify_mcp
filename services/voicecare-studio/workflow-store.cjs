@@ -29,7 +29,7 @@ function example() {
 }
 
 function blank() {
-  return { nodes: [graphNode('start', 'input', '开始', 40, 100), graphNode('finish', 'output', '输出', 780, 100)], edges: [] };
+  return { nodes: [graphNode('start', 'input', '开始', 40, 100), graphNode('finish', 'output', '输出', 420, 100)], edges: [] };
 }
 
 const summary = flow => ({ id: flow.id, name: flow.name, revision: flow.revision, example: flow.example,
@@ -76,7 +76,6 @@ function openWorkflows(path, secret) {
   function same(flow, revision) {
     required(flow.revision === revision, '草稿已更新，请重新打开后再操作。', 409);
   }
-  function allowed(flow) { required(!flow.example, '请先复制这套示例。', 409); }
   return {
     list: () => Object.values(get().flows).map(summary),
     get: id => expose(find(id)),
@@ -87,7 +86,7 @@ function openWorkflows(path, secret) {
     },
     save(id, { name, graph, revision }) {
       const flow = find(id);
-      allowed(flow); same(flow, revision);
+      same(flow, revision);
       return update({ ...flow, name: title(name), graph: checkGraph(graph), revision: randomUUID(), verified: null });
     },
     snapshot(id, mode, revision) {
@@ -101,11 +100,11 @@ function openWorkflows(path, secret) {
     },
     verify(id, revision) {
       const flow = find(id);
-      if (!flow.example && flow.revision === revision && flow.verified !== revision) update({ ...flow, verified: revision });
+      if (flow.revision === revision && flow.verified !== revision) update({ ...flow, verified: revision });
     },
     publish(id, revision) {
       const flow = find(id);
-      allowed(flow); same(flow, revision);
+      same(flow, revision);
       required(flow.verified === revision, '请先成功运行当前草稿。', 409);
       if (flow.published?.revision === revision) return expose(flow);
       return update({ ...flow, published: { revision, version: (flow.published?.version || 0) + 1,

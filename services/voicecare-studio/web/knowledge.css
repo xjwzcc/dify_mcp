@@ -1,0 +1,60 @@
+.knowledge-workbench { max-width: 86rem; }
+.knowledge-heading, .column-heading, .knowledge-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: .55rem 1rem; flex-wrap: wrap;
+}
+.knowledge-heading { align-items: end; margin-bottom: 1.1rem; }
+.knowledge-heading p:not(.release), .doc-heading p, #detail-meta { color: var(--muted); font-size: .85rem; margin-top: .25rem; }
+.catalog-layout { display: grid; grid-template-columns: minmax(12rem, .9fr) minmax(0, 3.3fr); gap: 1rem; align-items: start; }
+.category-sidebar, .catalog-panel { padding: clamp(.8rem, 2vw, 1.35rem); }
+.column-heading > button { margin: 0; }
+.category-list { padding: 0; margin: .65rem 0 0; list-style: none; }
+.category-list li { margin-bottom: .15rem; }
+.category-list button {
+  margin: 0; display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem;
+  text-align: left; border-color: transparent; background: transparent; font-weight: 540; color: #3a4860;
+}
+.category-list button[aria-pressed="true"] { background: #efedff; color: #4439ad; border-color: #e0ddf9; font-weight: 680; }
+.category-count { font-variant-numeric: tabular-nums; opacity: .8; }
+#category-form { background: var(--surface-soft); padding: .6rem .65rem; margin-top: .55rem; border-radius: .45rem; }
+#category-form label { margin-top: 0; }
+#category-form button, .upload-form button { margin-right: .35rem; }
+#category-status, #segment-status { color: var(--muted); font-size: .82rem; }
+.catalog-panel > section { margin-top: 1rem; }
+.upload-form { background: var(--surface-soft); border-radius: .55rem; margin-top: .85rem; padding: .85rem; }
+.upload-form label:first-child { margin-top: 0; }
+.chunk-options { display: grid; gap: .55rem; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); margin: .6rem 0 .3rem; }
+.segment-list .child-segments { margin-top: .65rem; font-size: .82rem; }
+.child-segments ol { padding-left: 1rem; }
+.child-segments summary { cursor: pointer; color: #473cb1; }
+.segment-list .matched-child { padding: .38rem .52rem; border-radius: .3rem; background: #eeedfc; color: #453d88; }
+#chunk-preview-status:not(:empty) { margin-top: .55rem; color: #453d88; font-size: .84rem; }
+.documents-table { width: 100%; margin-top: .8rem; border-collapse: collapse; table-layout: fixed; }
+.documents-table th, .documents-table td { border-bottom: 1px solid #e7ebf3; padding: .63rem .22rem; text-align: left; font-size: .82rem; overflow-wrap: anywhere; }
+.documents-table th { font-weight: 600; color: var(--muted); }
+.documents-table th:first-child { width: 43%; }
+.documents-table th:nth-child(3) { width: 13%; }
+.documents-table th:nth-child(4) { width: 19%; }
+.documents-table button { background: transparent; border: 0; color: #4239af; margin: 0; text-align: left; font-weight: 620; padding: .15rem .1rem; }
+.documents-table tr[data-current="true"] { background: #f3f1ff; }
+.indexed { color: #236654; }
+.document-detail { margin-top: 1.05rem; background: #f9faff; border: 1px solid var(--line); border-radius: .65rem; padding: .85rem; }
+.segment-list { list-style: none; padding: 0; margin: .55rem 0 0; }
+.segment-list li { padding: .72rem .8rem; margin: .5rem 0; background: #fff; border: 1px solid #dfe5f2; border-radius: .48rem; }
+#hits li { background: #fbfbff; }
+.segment-list .highlight-segment { border-color: #8f85e4; }
+.segment-header { display: flex; align-items: center; gap: .5rem .7rem; flex-wrap: wrap; }
+.segment-header small { margin: 0; }
+.segment-list p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; margin: .35rem 0 0; }
+.segment-list .segment-meta { color: var(--muted); font-size: .8rem; }
+.segment-list button { margin: .45rem 0 0; }
+.segment-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; font-size: .82rem; }
+.segment-pagination button { margin: 0; }
+.knowledge-guide ol { display: grid; gap: .75rem; padding-left: 1.5rem; max-width: 60ch; }
+.knowledge-guide li { padding-left: .2rem; }
+.knowledge-guide code { background: #eeedfa; padding: .13rem .22rem; border-radius: .2rem; overflow-wrap: anywhere; }
+@media(max-width: 740px) {
+  .catalog-layout { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .category-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .documents-table th, .documents-table td { font-size: .73rem; }
+  .search-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

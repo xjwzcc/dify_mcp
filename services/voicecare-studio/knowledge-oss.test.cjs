@@ -40,4 +40,10 @@ test('private OSS migrates legacy passages, saves original revisions and restore
   assert.equal(catalog[1].chunks[0].text, '充电区维护中。');
   assert.equal(catalog[1].source, undefined);
   assert.equal((await restarted.vectorArchive()).toString(), 'vector index sample');
+  const category = await restarted.addCategory('会议服务');
+  const metadata = await restarted.importFile({ category: category.id, filename: '会场.txt', contents: '可安排投影仪。' });
+  const reopened = openOssLibrary(local, client);
+  assert.deepEqual((await reopened.categories()).at(-1), category);
+  const doc = await reopened.document(metadata.documents.at(-1).id, 0, 1);
+  assert.equal(doc.segments[0].text, '可安排投影仪。');
 });

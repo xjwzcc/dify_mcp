@@ -4,12 +4,14 @@ const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { createServer } = require('node:http');
 const { join } = require('node:path');
-const { openHotelLibrary, importLimit } = require('./hotel-library.cjs');
+const { openHotelLibrary, importLimit, builtInCategories, categoryPattern } = require('./hotel-library.cjs');
 const { openDraft, applyChanges } = require('./draft-editor.cjs');
 const { KnowledgeOssClient, openOssLibrary, vectorLimit } = require('./knowledge-oss.cjs');
 const { openWorkflows } = require('./workflow-store.cjs');
 const { execute, nodes, operators, WorkflowError, required, isObject } = require('./workflow-nodes.cjs');
 const { workflowHttp } = require('./workflow-http.cjs');
+const { customerTools } = require('./workflow-customer-tools.cjs');
+const { parseUpload } = require('./knowledge-chunks.cjs');
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const inputLimit = 16_384;
@@ -89,6 +91,8 @@ function createStudio(config, state) {
     ['/voicecare-studio/editor.js', ['editor.js', 'application/javascript']],
     ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
     ['/voicecare-studio/style.css', ['style.css', 'text/css']],
+    ['/voicecare-studio/workbench.css', ['workbench.css', 'text/css']],
+    ['/voicecare-studio/knowledge.css', ['knowledge.css', 'text/css']],
     ['/voicecare-studio/workflows.html', ['workflows.html', 'text/html']],
     ['/voicecare-studio/workflows.js', ['workflows.js', 'application/javascript']],
     ['/voicecare-studio/workflows.css', ['workflows.css', 'text/css']],
@@ -99,7 +103,9 @@ function createStudio(config, state) {
   const local = openHotelLibrary(config.hotelData || '/app/voicecare-hotel');
   const library = config.ossClient ? openOssLibrary(local, config.ossClient) : local;
   const workflows = openWorkflows(config.workflowState || '/data/workflows.json', config.proxyKey);
-  const workflowTools = { ...workflowHttp(id => workflows.readCredential(id)), knowledge: payload => knowledge('/search', payload) };
+  const workflowTransport = workflowHttp(id => workflows.readCredential(id));
+  const workflowTools = { ...workflowTransport, ...customerTools(workflowTransport.request),
+    knowledge: searchKnowledge };
   let workflowRuns = 0;
 
   async function knowledge(route, payload) {
@@ -112,6 +118,13 @@ function createStudio(config, state) {
       if (!response.ok) { await response.body?.cancel(); throw new Error('Knowledge request failed'); }
       return await response.json();
     } catch { throw new RequestError(503, 'retrieval_unavailable'); }
+  }
+
+  async function searchKnowledge(payload) {
+    if (payload.category && !(await library.categories()).some(item => item.id === payload.category)) {
+      throw new WorkflowError('找不到该资料分类，请重新选择。', 404);
+    }
+    return knowledge('/search', payload);
   }
 
   async function langflow(route, key, payload, timeout = 40_000, version) {
@@ -149,7 +162,10 @@ function createStudio(config, state) {
     if (extra !== undefined) throw new RequestError(404, 'not_found');
     if (req.method !== 'GET' && req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
     if (req.method === 'GET' && !id) {
-      return json(res, 200, { flows: workflows.list(), credentials: workflows.credentials(), nodes, operators });
+      let categories = builtInCategories, categoriesOnline = true;
+      try { categories = await library.categories(); }
+      catch { categoriesOnline = false; }
+      return json(res, 200, { flows: workflows.list(), credentials: workflows.credentials(), nodes, operators, categories, categoriesOnline });
     }
     if (req.method === 'POST' && !id) return json(res, 201, workflows.create(await readBody(req)));
     if (req.method === 'POST' && id === 'credentials' && !action) {
@@ -228,17 +244,59 @@ function createStudio(config, state) {
       if (route === '/voicecare-studio/api/knowledge' && req.method === 'GET') {
         return json(res, 200, await library.overview());
       }
+      if (route === '/voicecare-studio/api/knowledge/chunk-preview' && req.method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const upload = await readBody(req, importLimit);
+        try {
+          const { chunks, chunking, indexCount } = parseUpload(upload);
+          return json(res, 200, { chunking, total: chunks.length, indexCount, sample: chunks.slice(0, 6) });
+        } catch (error) {
+          if (['invalid_knowledge_file', 'unsupported_knowledge_file', 'invalid_chunk_settings', 'chunk_capacity'].includes(error.message)) {
+            throw new RequestError(422, error.message);
+          }
+          throw error;
+        }
+      }
       if (route === '/voicecare-studio/api/knowledge' && req.method === 'POST') {
         if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
         const uploaded = await readBody(req, importLimit);
         try { return json(res, 200, await library.importFile(uploaded)); }
         catch (error) {
-          if (['invalid_knowledge_file', 'unsupported_knowledge_file', 'knowledge_capacity'].includes(error.message)) {
+          if (['invalid_knowledge_file', 'unsupported_knowledge_file', 'knowledge_capacity', 'invalid_chunk_settings', 'chunk_capacity'].includes(error.message)) {
             throw new RequestError(422, error.message);
           }
           if (config.ossClient) throw new RequestError(503, 'storage_unavailable');
           throw error;
         }
+      }
+      if (route === '/voicecare-studio/api/knowledge/categories' && req.method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');
+        const { name } = await readBody(req);
+        try { return json(res, 201, await library.addCategory(name)); }
+        catch (error) {
+          if (['duplicate_category', 'category_capacity', 'invalid_category'].includes(error.message)) {
+            throw new RequestError(error.message === 'invalid_category' ? 422 : 409, error.message);
+          }
+          throw new RequestError(503, 'storage_unavailable');
+        }
+      }
+      const docRoute = route.match(/^\/voicecare-studio\/api\/knowledge\/documents\/([0-9a-f]{64})(?:\?(.*))?$/);
+      if (docRoute && req.method === 'GET') {
+        const options = new URLSearchParams(docRoute[2]);
+        const limit = 15;
+        const offset = Number(options.get('offset') || 0);
+        if (!Number.isInteger(offset) || offset < 0 || offset > 350) throw new RequestError(400, 'invalid_input');
+        const doc = await library.document(docRoute[1], offset, limit);
+        if (!doc) throw new RequestError(404, 'not_found');
+        let info;
+        try { info = await knowledge('/segments/' + doc.id); }
+        catch { /* Parsed text is available even while vectors are rebuilding. */ }
+        const currentIndex = info?.revision === doc.revision ? info : null;
+        for (const segment of doc.segments) {
+          segment.indexed = currentIndex?.indexed[segment.number - 1] ?? null;
+          segment.children?.forEach((child, idx) => { child.indexed = currentIndex?.subchunks?.[segment.number - 1]?.[idx] ?? null; });
+        }
+        return json(res, 200, { ...doc, offset, limit });
       }
       if (route === '/voicecare-studio/api/knowledge/index' && req.method === 'GET') {
         return json(res, 200, await knowledge('/status'));
@@ -248,13 +306,13 @@ function createStudio(config, state) {
         const input = await readBody(req);
         const query = textField(input.query);
         const { category, mode, limit, minimum } = input;
-        if (!['', 'hotel', 'member', 'room', 'nearby'].includes(category)
+        if (!(category === '' || (typeof category === 'string' && categoryPattern.test(category)))
             || !['hybrid', 'semantic', 'keyword'].includes(mode)
             || !Number.isInteger(limit) || limit < 1 || limit > 10
             || !Number.isFinite(minimum) || minimum < .3 || minimum > .95) {
           throw new RequestError(400, 'invalid_input');
         }
-        return json(res, 200, await knowledge('/search', { query, category, mode, limit, minimum }));
+        return json(res, 200, await searchKnowledge({ query, category, mode, limit, minimum }));
       }
       if (route === '/voicecare-studio/api/draft' && ['GET', 'PATCH'].includes(req.method)) {
         if (req.method === 'PATCH' && req.headers.origin !== config.origin) throw new RequestError(403, 'unexpected_origin');

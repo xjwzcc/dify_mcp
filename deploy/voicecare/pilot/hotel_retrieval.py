@@ -23,6 +23,10 @@ def topics(text):
     return {index for index, alternatives in enumerate(TOPICS) if any(word in text for word in alternatives)}
 
 
+def index_texts(chunk):
+    return chunk.get("children") or [chunk["text"]]
+
+
 def rank_passages(documents, category, query, semantic_scores=None, *, mode="hybrid", limit=5, minimum=0.47):
     query_terms = terms(query)
     query_topics = topics(query)
@@ -34,25 +38,37 @@ def rank_passages(documents, category, query, semantic_scores=None, *, mode="hyb
         title = doc["title"]
         title_overlap = len(query_terms & terms(title))
         for index, chunk in enumerate(doc["chunks"], 1):
-            content = chunk["text"]
             strong = sum(keyword.casefold() in query_folded for keyword in chunk.get("keywords", []))
-            overlap = len(query_terms & terms(content))
-            matching_topics = len(query_topics & topics(content))
-            lexical = (strong * 6 + matching_topics * 2 + overlap + title_overlap * 0.5
-                       if strong or matching_topics or overlap >= 2 or (overlap == 1 and len(query_terms) <= 2)
-                       else 0)
-            semantic = (semantic_scores or {}).get(content)
+            texts = index_texts(chunk)
+            keyword_scores = []
+            for text in texts:
+                overlap = len(query_terms & terms(text))
+                matching_topics = len(query_topics & topics(text))
+                keyword_scores.append(strong * 6 + matching_topics * 2 + overlap + title_overlap * 0.5
+                                      if strong or matching_topics or overlap >= 2 or (overlap == 1 and len(query_terms) <= 2)
+                                      else 0)
+            keyword_index = max(range(len(texts)), key=keyword_scores.__getitem__)
+            lexical = keyword_scores[keyword_index]
+            vector_scores = {position: semantic_scores[text] for position, text in enumerate(texts)
+                             if semantic_scores and text in semantic_scores}
+            vector_index = max(vector_scores, key=vector_scores.__getitem__, default=None)
+            semantic = vector_scores.get(vector_index)
             semantic_hit = semantic is not None and semantic >= minimum
             if (not lexical or mode == "semantic") and (not semantic_hit or mode == "keyword"):
                 continue
-            key = (title, content)
+            key = (doc.get("id") or title, chunk["text"])
             previous = candidates.get(key)
             if previous and previous["keyword_score"] >= lexical:
                 continue
             candidates[key] = {"document_id": doc.get("id"), "category": doc.get("category"),
-                               "title": title, "segment": index, "text": content, "keyword_score": lexical,
+                               "title": title, "segment": index, "text": chunk["text"], "keyword_score": lexical,
                                "semantic_score": round(semantic, 4) if semantic is not None else None,
                                "semantic_hit": semantic_hit}
+            if chunk.get("children"):
+                if lexical and mode != "semantic":
+                    candidates[key]["keyword_child"] = {"number": keyword_index + 1, "text": texts[keyword_index]}
+                if semantic_hit and mode != "keyword":
+                    candidates[key]["semantic_child"] = {"number": vector_index + 1, "text": texts[vector_index]}
 
     rows = list(candidates.values())
     if mode != "semantic":

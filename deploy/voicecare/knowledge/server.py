@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 import time
@@ -17,11 +18,13 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-from hotel_retrieval import rank_passages
+from hotel_retrieval import index_texts, rank_passages
 
 MODEL = "BAAI/bge-small-zh-v1.5"
 REVISION = "bge-small-zh-v1.5-9507db3-int8"
 CATEGORIES = {"hotel", "member", "room", "nearby"}
+CUSTOM_CATEGORY = re.compile(r"custom-[0-9a-f]{32}")
+DOCUMENT_ID = re.compile(r"[0-9a-f]{64}")
 VECTOR_LIMIT = 36 * 1024 * 1024
 
 
@@ -139,7 +142,7 @@ class LibraryIndex:
 
     def update(self):
         documents, vectors = self.snapshot()
-        passages = {text_key(chunk["text"]): chunk["text"] for doc in documents for chunk in doc["chunks"]}
+        passages = {text_key(text): text for doc in documents for chunk in doc["chunks"] for text in index_texts(chunk)}
         if passages.keys() == vectors.keys():
             return
         updated = {key: vectors[key] for key in passages.keys() & vectors.keys()}
@@ -178,19 +181,29 @@ class LibraryIndex:
 
     def status(self):
         documents, vectors = self.snapshot()
-        ready = {doc["id"]: sum(text_key(chunk["text"]) in vectors for chunk in doc["chunks"])
+        ready = {doc["id"]: sum(all(text_key(text) in vectors for text in index_texts(chunk)) for chunk in doc["chunks"])
                  for doc in documents}
         total = sum(len(doc["chunks"]) for doc in documents)
         status = "error" if self.failure else "ready" if sum(ready.values()) == total else "indexing"
-        return {"model": MODEL, "storage": "oss" if self.remote else "volume", "indexed": ready,
+        revisions = {doc["id"]: doc.get("revision") or doc.get("updated") for doc in documents}
+        return {"model": MODEL, "storage": "oss" if self.remote else "volume", "indexed": ready, "revisions": revisions,
                 "state": status, "total": total, "ready": sum(ready.values())}
+
+    def segments(self, document_id):
+        documents, vectors = self.snapshot()
+        doc = next((item for item in documents if item["id"] == document_id), None)
+        if not doc:
+            return None
+        indexed = [[text_key(text) in vectors for text in index_texts(chunk)] for chunk in doc["chunks"]]
+        return {"revision": doc.get("revision") or doc.get("updated"),
+                "indexed": [all(segments) for segments in indexed], "subchunks": indexed}
 
     def search(self, query, category, mode, limit, minimum):
         documents, vectors = self.snapshot()
         selected = [doc for doc in documents if not category or doc["category"] == category]
         scores = {}
         if mode != "keyword" and vectors:
-            passages = dict.fromkeys(chunk["text"] for doc in selected for chunk in doc["chunks"])
+            passages = dict.fromkeys(text for doc in selected for chunk in doc["chunks"] for text in index_texts(chunk))
             current = [(text, vectors[key]) for text in passages if (key := text_key(text)) in vectors]
             if current:
                 needle = self.embedder.encode([query], query=True)[0]
@@ -219,11 +232,15 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        if self.path == "/status":
-            try:
+        try:
+            if self.path == "/status":
                 return self.reply(200, self.server.index.status())
-            except (OSError, ValueError):
-                return self.reply(503, {"error": "storage_unavailable"})
+            if self.path.startswith("/segments/") and DOCUMENT_ID.fullmatch(document_id := self.path[10:]):
+                result = self.server.index.segments(document_id)
+                if result is not None:
+                    return self.reply(200, result)
+        except (OSError, ValueError):
+            return self.reply(503, {"error": "storage_unavailable"})
         self.reply(404, {"error": "not_found"})
 
     def do_POST(self):
@@ -239,7 +256,8 @@ class Handler(BaseHTTPRequestHandler):
             mode = data.get("mode", "hybrid")
             limit = data.get("limit", 5)
             minimum = data.get("minimum", 0.47)
-            if (not 0 < len(query) <= 2000 or category not in CATEGORIES | {""}
+            if (not 0 < len(query) <= 2000 or not isinstance(category, str)
+                    or (category not in CATEGORIES | {""} and not CUSTOM_CATEGORY.fullmatch(category))
                     or mode not in {"hybrid", "keyword", "semantic"} or type(limit) is not int or not 1 <= limit <= 10
                     or type(minimum) not in {int, float} or not 0.3 <= minimum <= 0.95):
                 raise ValueError

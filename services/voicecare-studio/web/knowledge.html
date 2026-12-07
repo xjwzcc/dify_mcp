@@ -3,52 +3,112 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>小璟 · 知识库</title>
-  <link rel="stylesheet" href="./style.css"><script src="./knowledge.js" defer></script>
+  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workbench.css"><link rel="stylesheet" href="./knowledge.css">
+  <script src="./knowledge.js" defer></script>
 </head>
-<body>
+<body class="workbench">
   <header class="topbar">
-    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
-    <nav aria-label="工作台导航"><a href="./workflows.html">通用工作流</a><a href="./">工作流</a><a aria-current="page" href="./knowledge.html">知识库</a></nav>
+    <a class="brand" href="./workflows.html"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
+    <nav aria-label="工作台导航"><a href="./workflows.html">通用工作流</a><a href="./">小璟原流程</a><a aria-current="page" href="./knowledge.html">知识库</a></nav>
   </header>
-  <main>
-    <div class="page-title"><div><h1>酒店知识库</h1><p>上传资料后自动生成索引，在检索调试中查看命中的原文。</p></div><p class="release" id="index-state" role="status">正在读取索引…</p></div>
-    <div class="knowledge-layout">
-      <section class="surface upload-panel">
-        <h2>资料</h2>
-        <form id="upload">
-          <label for="category">资料分类</label>
-          <select id="category" required>
-            <option value="hotel">酒店基础信息</option><option value="member">酒店会员权益</option>
-            <option value="room">酒店客房介绍</option><option value="nearby">酒店周边</option>
-          </select>
-          <label for="file">选择资料文件</label>
-          <input id="file" type="file" accept=".txt,.md,.json" aria-describedby="file-help" required>
-          <p class="muted" id="file-help">UTF-8 的 TXT、Markdown 或 FAQ JSON，最多 145 KiB。同分类同名文件会更新原资料。</p>
-          <button type="submit" disabled>导入资料</button>
-          <p id="status" role="status"></p>
+  <main class="knowledge-workbench">
+    <div class="knowledge-heading">
+      <div><h1>知识库</h1><p>整理业务资料，预览系统实际检索的段落。</p></div>
+      <div class="knowledge-meta"><p class="release" id="index-state" role="status">正在读取索引…</p><a class="button-link secondary" href="./workflows.html">打开工作流</a></div>
+    </div>
+    <div class="catalog-layout">
+      <aside class="surface category-sidebar" aria-label="资料分类">
+        <div class="column-heading"><h2>资料分类</h2><button class="secondary" id="new-category" type="button">新建分类</button></div>
+        <form id="category-form" hidden>
+          <label for="category-name">分类名称</label><input id="category-name" maxlength="40" placeholder="例如，会议服务" required>
+          <button type="submit">创建分类</button><button id="cancel-category" class="secondary" type="button">取消</button>
+          <p id="category-status" role="status"></p>
         </form>
-        <div class="divider"><h3>已导入资料</h3><ul id="documents" class="document-list"></ul></div>
+        <ul id="categories" class="category-list"></ul>
         <details class="divider"><summary>近期脱敏反馈</summary><ul id="feedback"></ul></details>
-      </section>
-      <section class="surface search-panel">
-        <h2>检索调试</h2>
-        <form id="search">
-          <label for="query">搜索问题</label>
-          <textarea id="query" maxlength="2000" rows="3" placeholder="例如，开车来住，车可以放在哪里？" required></textarea>
-          <div class="search-options">
-            <div><label for="scope">分类</label><select id="scope">
-              <option value="">全部分类</option><option value="hotel">酒店基础信息</option>
-              <option value="member">酒店会员权益</option><option value="room">酒店客房介绍</option><option value="nearby">酒店周边</option>
-            </select></div>
-            <div><label for="mode">检索方式</label><select id="mode">
-              <option value="hybrid">混合检索</option><option value="semantic">语义检索</option><option value="keyword">关键词匹配</option>
-            </select></div>
-            <div><label for="limit">返回段数</label><input id="limit" type="number" value="5" min="1" max="10" required></div>
-            <div><label for="minimum">语义阈值</label><input id="minimum" type="number" value="0.47" min="0.30" max="0.95" step="0.01" required></div>
+      </aside>
+      <section class="surface catalog-panel">
+        <div class="section-tabs" aria-label="知识库功能">
+          <button id="documents-tab" type="button" aria-pressed="true">文件与段落</button>
+          <button id="search-tab" type="button" aria-pressed="false">检索测试</button>
+          <button id="guide-tab" type="button" aria-pressed="false">如何接入</button>
+        </div>
+        <section id="documents-panel">
+          <div class="column-heading doc-heading">
+            <div><h2 id="selected-category">全部资料</h2><p id="document-count"></p></div>
+            <button type="button" id="show-upload">导入文件</button>
           </div>
-          <button type="submit">运行检索</button>
-        </form>
-        <p id="search-status" role="status"></p><ol id="hits" class="hit-list" aria-label="命中段落"></ol>
+          <form id="upload" class="upload-form" hidden>
+            <label for="category">保存到分类</label>
+            <select id="category" required></select>
+            <label for="file">选择资料文件</label>
+            <input id="file" type="file" accept=".txt,.md,.json" aria-describedby="file-help" required>
+            <p class="muted" id="file-help">支持 UTF-8 TXT、Markdown、FAQ JSON，最多 145 KiB。同分类内上传同名文件会更新原文件。</p>
+            <div id="chunk-settings">
+              <label for="chunk-mode">切分方式</label>
+              <select id="chunk-mode">
+                <option value="general">通用切分</option><option value="parent-child">父子切分</option>
+              </select>
+              <p class="muted" id="chunk-mode-help">检索直接返回命中的段落。短 FAQ、说明文档适用。</p>
+              <div class="chunk-options">
+                <div><label for="chunk-delimiter">段落分隔符</label><input id="chunk-delimiter" value="\n\n" maxlength="20"></div>
+                <div data-chunk-mode="general"><label for="chunk-length">最大段落字数</label><input id="chunk-length" type="number" value="650" min="60" max="1200"></div>
+                <div data-chunk-mode="general"><label for="chunk-overlap">重叠字数</label><input id="chunk-overlap" type="number" value="50" min="0"></div>
+                <div data-chunk-mode="parent-child" hidden><label for="parent-length">父段最大字数</label><input id="parent-length" type="number" value="1400" min="120" max="3000" disabled></div>
+                <div data-chunk-mode="parent-child" hidden><label for="child-length">子段最大字数</label><input id="child-length" type="number" value="350" min="60" max="750" disabled></div>
+                <div data-chunk-mode="parent-child" hidden><label for="child-delimiter">子段分隔符</label><input id="child-delimiter" value="\n" maxlength="20" disabled></div>
+              </div>
+              <p class="muted">分隔符可填 <code>\n</code> 表示换行，也可填 <code>###</code> 等标记。</p>
+            </div>
+            <p id="faq-chunk-help" class="muted" hidden>FAQ JSON 每条问答单独索引，并保留自带的关键词。</p>
+            <button id="preview-chunks" type="button" class="secondary">预览切分</button>
+            <button type="submit" disabled>导入并索引</button><button id="cancel-upload" type="button" class="secondary">关闭</button>
+            <p id="chunk-preview-status" role="status"></p><ol id="chunk-preview" class="segment-list" aria-label="切分预览"></ol>
+          </form>
+          <p id="status" role="status"></p>
+          <table class="documents-table">
+            <thead><tr><th scope="col">文件名</th><th scope="col">分类</th><th scope="col">段落数</th><th scope="col">索引状态</th></tr></thead>
+            <tbody id="documents"></tbody>
+          </table>
+          <section id="document-detail" class="document-detail" aria-labelledby="detail-title" hidden>
+            <div class="column-heading"><div><h3 id="detail-title">索引段落</h3><p id="detail-meta"></p></div>
+              <button id="close-document" class="secondary" type="button">关闭段落</button></div>
+            <ol id="segments" class="segment-list" aria-label="文件索引段落"></ol>
+            <p id="segment-status" role="status"></p>
+            <div id="segment-pagination" class="segment-pagination" hidden>
+              <button type="button" id="previous-page" class="secondary">上一页</button><span id="page-range"></span>
+              <button type="button" id="next-page" class="secondary">下一页</button>
+            </div>
+          </section>
+        </section>
+        <section id="search-panel" hidden>
+          <h2>检索测试</h2><p class="muted">用用户可能会问的问题，检查返回的原文和来源。</p>
+          <form id="search">
+            <label for="query">搜索问题</label>
+            <textarea id="query" maxlength="2000" rows="3" placeholder="例如，来住店可以停车吗？" required></textarea>
+            <div class="search-options">
+              <div><label for="scope">检索范围</label><select id="scope"></select></div>
+              <div><label for="mode">检索方式</label><select id="mode">
+                <option value="hybrid">混合检索</option><option value="semantic">语义检索</option><option value="keyword">关键词匹配</option>
+              </select></div>
+              <div><label for="limit">返回段数</label><input id="limit" type="number" value="5" min="1" max="10" required></div>
+              <div><label for="minimum">语义阈值</label><input id="minimum" type="number" value="0.47" min="0.30" max="0.95" step="0.01" required></div>
+            </div>
+            <button type="submit">运行检索</button>
+          </form>
+          <p id="search-status" role="status"></p>
+          <ol id="hits" class="segment-list" aria-label="命中段落"></ol>
+        </section>
+        <section id="guide-panel" class="knowledge-guide" hidden>
+          <h2>把资料接进工作流</h2>
+          <ol>
+            <li><strong>先预览切分，再导入资料。</strong> 通用切分直接索引并返回原段。父子切分匹配较短的子段，返回对应的父段上下文。点文件名可查看段落和索引状态。 <a href="https://github.com/langgenius/dify-docs/blob/main/en/cloud/use-dify/knowledge/create-knowledge/chunking-and-cleaning-text.mdx" target="_blank" rel="noopener noreferrer">Dify 切分设计</a></li>
+            <li><strong>提前试一次用户问题。</strong> 在「检索测试」选择相同分类。关键词模式看字面命中，语义模式看意思是否相近，混合模式合并两个结果。</li>
+            <li><strong>在画布添加知识检索节点。</strong> 把开始节点连到知识检索，从分类下拉框选资料范围。用 <code>{{input.question}}</code> 读取用户输入。</li>
+            <li><strong>把段落传给后续节点。</strong> 直接展示资料时，把检索节点连到输出，填 <code>{{previous.text}}</code>。要让模型基于资料回答，把检索节点连到 LLM，在系统 Prompt 中引用 <code>{{previous.text}}</code>，用户输入填 <code>{{input.question}}</code>。保存后在网页试跑。</li>
+          </ol>
+          <a class="button-link" href="./workflows.html?id=xiaojing-example">查看可编辑的小璟知识检索示例</a>
+        </section>
       </section>
     </div>
   </main>

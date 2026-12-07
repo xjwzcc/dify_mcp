@@ -1,5 +1,7 @@
 'use strict';
 
+const { categoryPattern } = require('./hotel-library.cjs');
+
 const field = (id, label, type, value, options) => ({ id, label, type, value, options });
 const text = (id, label, value = '') => field(id, label, 'text', value);
 const multi = (id, label, value = '') => field(id, label, 'textarea', value);
@@ -20,9 +22,22 @@ const nodes = {
   http: { label: 'HTTP 请求', group: '工具', description: '调用公网 HTTPS API，并获取状态码和响应体。', ports: NEXT,
     fields: [select('method', '请求方法', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']), text('url', 'HTTPS 地址'),
       multi('headers', '请求头（JSON 对象）', '{}'), multi('body', '请求正文'), credential] },
-  knowledge: { label: '知识检索', group: '工具', description: '从工作区的私有 OSS 知识库返回匹配段落。', ports: NEXT,
+  knowledge: { label: '知识检索', group: '工具', description: '按分类和检索方式返回工作区知识库中的匹配段落。', ports: NEXT,
     fields: [text('query', '搜索问题', '{{input.question}}'), select('mode', '检索方式', ['hybrid', 'semantic', 'keyword']),
-      select('category', '资料分类', ['', 'hotel', 'member', 'room', 'nearby']), field('limit', '返回段数', 'number', 3)] },
+      field('category', '资料分类', 'category', ''), field('limit', '返回段数', 'number', 3),
+      field('minimum', '最低语义相似度', 'decimal', .47)] },
+  clock: { label: '日期与时间', group: '工具', description: '返回指定时区的日期、时间和星期。', ports: NEXT,
+    fields: [text('zone', '时区', 'Asia/Shanghai')] },
+  weather: { label: '天气预报', group: '客服工具', description: '按城市查询当天或未来两天的天气、气温和降水概率。', ports: NEXT,
+    fields: [text('city', '城市', '{{input.city}}'), text('region', '地区限定（可选）'),
+      select('day', '预报日期', ['today', 'tomorrow', 'later'])] },
+  map: { label: '地图搜索', group: '客服工具', description: '生成高德地图地点搜索链接。', ports: NEXT,
+    fields: [text('place', '地点关键词', '{{input.place}}'), text('city', '限制城市（可选）', '{{input.city}}')] },
+  handoff: { label: '人工客服入口', group: '客服工具', description: '返回人工客服入口和引导话术。', ports: NEXT,
+    fields: [text('url', '客服入口 HTTPS 地址'), multi('message', '引导话术', '请打开客服入口联系人工客服。')] },
+  queue: { label: 'Chatwoot 队列查询', group: '客服工具', description: '读取客服队列的会话数量。', ports: NEXT,
+    fields: [text('url', 'Chatwoot 站点', 'https://app.chatwoot.com'),
+      text('account', '账户 ID'), text('inbox', '收件箱 ID（可选）'), credential] },
   llm: { label: 'LLM', group: '工具', description: '调用兼容 Chat Completions 的模型，执行系统 Prompt。', ports: NEXT,
     fields: [text('url', 'Chat Completions 地址', 'https://api.deepseek.com/chat/completions'), text('model', '模型', 'deepseek-flash'),
       multi('prompt', '系统 Prompt', '请简洁、准确地回答。'), multi('message', '用户输入', '{{input.question}}'), credential] },
@@ -30,6 +45,7 @@ const nodes = {
 
 const operators = { contains: '包含', equals: '等于', notEquals: '不等于', startsWith: '开头是', greater: '大于',
   less: '小于', empty: '为空', notEmpty: '不为空', hybrid: '混合检索', semantic: '语义检索', keyword: '关键词检索',
+  today: '今天', tomorrow: '明天', later: '后天',
   '': '全部分类', hotel: '酒店基础信息', member: '会员权益', room: '客房介绍', nearby: '酒店周边' };
 
 const idPattern = /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/;
@@ -90,6 +106,8 @@ function checkGraph(graph) {
       const v = node.config[item.id];
       if (item.type === 'select') required(item.options.includes(v), '节点选项无效。');
       else if (item.type === 'number') required(Number.isInteger(v) && v >= 1 && v <= 10, '返回段数须为 1 到 10。');
+      else if (item.type === 'decimal') required(Number.isFinite(v) && v >= .3 && v <= .95, '语义相似度须为 0.30 到 0.95。');
+      else if (item.type === 'category') required(v === '' || (typeof v === 'string' && categoryPattern.test(v)), '资料分类无效。');
       else required(typeof v === 'string' && v.length <= (item.type === 'textarea' ? 8000 : 2048), '节点内容过长或类型错误。');
       config[item.id] = v;
     }
@@ -179,10 +197,26 @@ async function runNode(node, vars, services, signal) {
     }
     case 'http': return services.request(c, vars, signal);
     case 'llm': return services.model(c, vars, signal);
+    case 'weather':
+    case 'map':
+    case 'handoff':
+    case 'queue': return services[node.type](c, vars, signal);
+    case 'clock': {
+      let format;
+      const zone = c.zone.trim();
+      try {
+        format = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, year: 'numeric', month: '2-digit',
+          day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'long', hourCycle: 'h23' });
+      } catch { throw new WorkflowError('时区无效，请填写例如 Asia/Shanghai 或 UTC。'); }
+      const parts = Object.fromEntries(format.formatToParts(new Date()).map(({ type, value }) => [type, value]));
+      const date = [parts.year, parts.month, parts.day].join('-');
+      const time = [parts.hour, parts.minute, parts.second].join(':');
+      return { date, time, weekday: parts.weekday, zone, text: `${date} ${time} ${parts.weekday}` };
+    }
     case 'knowledge': {
       const query = interpolate(c.query, vars).trim();
       required(query && query.length <= 2000, '知识检索问题须为 1 到 2000 字。');
-      const result = await services.knowledge({ query, category: c.category, mode: c.mode, limit: c.limit, minimum: .47 });
+      const result = await services.knowledge({ query, category: c.category, mode: c.mode, limit: c.limit, minimum: c.minimum });
       const passages = result.results || [];
       return { passages, count: passages.length,
         text: passages.map(passage => `来源：${passage.title}\n${passage.text}`).join('\n\n') };

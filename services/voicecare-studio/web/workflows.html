@@ -3,18 +3,25 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>小璟工作台 · 通用工作流</title>
-  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workflows.css">
+  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workbench.css"><link rel="stylesheet" href="./workflows.css">
   <script src="./workflows.js" defer></script>
 </head>
-<body class="workflow-page">
+<body class="workflow-page workbench">
   <header class="topbar">
     <a class="brand" href="./workflows.html"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
     <nav aria-label="工作台导航"><a aria-current="page" href="./workflows.html">通用工作流</a><a href="./">小璟原流程</a><a href="./knowledge.html">知识库</a></nav>
   </header>
   <main class="assembly">
     <div class="assembly-header">
-      <div><h1>通用工作流</h1><p>从节点库搭建流程。点击一个输出端口，再点击目标节点的输入端口连线。</p></div>
-      <div class="bar-actions"><button id="new-flow" class="secondary" type="button">新建工作流</button><button id="clone-flow" class="secondary" type="button" disabled>复制工作流</button></div>
+      <div><h1>通用工作流</h1><p>打开客服示例或新建工作流，选中节点即可配置、连线和调试。</p></div>
+      <div class="workflow-actions">
+        <div class="bar-actions"><button id="new-flow" class="secondary" type="button">新建工作流</button>
+          <button id="clone-flow" class="secondary" type="button" disabled>复制工作流</button>
+          <button id="save-flow" class="secondary" type="button" disabled>保存草稿</button>
+          <button id="open-test" class="secondary" type="button" disabled>测试</button>
+          <button id="publish-flow" type="button" disabled>发布</button></div>
+        <p id="action-status" role="status"></p>
+      </div>
     </div>
     <form id="create-flow" class="create-flow" hidden>
       <label for="new-name">新工作流名称</label><input id="new-name" maxlength="80" required>
@@ -23,7 +30,7 @@
     <div class="assembly-grid">
       <aside class="assembly-left surface">
         <label for="flow-list">工作流</label><select id="flow-list" disabled></select>
-        <h2>节点库</h2><div id="palette"></div>
+        <h2>节点库</h2><p class="aside-note">点击添加节点，右侧有配置示例。</p><div id="palette"></div>
         <details class="credential-box">
           <summary>连接凭据</summary>
           <p>凭据与域名绑定，保存后仅显示配置名称。</p>
@@ -39,28 +46,37 @@
       <section class="scene-panel" aria-label="工作流画布">
         <div class="scene-bar">
           <input id="flow-name" aria-label="当前工作流名称" maxlength="80" disabled>
-          <span id="diagram-state" role="status"></span><button id="save-flow" type="button" disabled>保存草稿</button>
+          <span id="diagram-state" role="status"></span>
         </div>
         <div class="scene-scroll" id="scene-scroll">
           <div id="scene" class="scene" aria-label="节点与连线">
             <canvas id="wires" aria-hidden="true"></canvas><div id="graph-nodes"></div>
           </div>
         </div>
-        <div class="scene-note" id="connection-state" role="status">等待选择工作流。</div>
+        <div class="scene-footer"><div class="scene-note"><span id="connection-state" role="status">正在加载工作流…</span>
+          <button id="undo-delete" class="secondary" type="button" hidden>撤销删除</button></div>
+          <div class="scene-navigation"><select id="jump-node" aria-label="定位节点"></select>
+            <button id="zoom-out" class="secondary" type="button" aria-label="缩小画布">−</button>
+            <button id="zoom-reset" class="secondary" type="button" aria-label="重置缩放">100%</button>
+            <button id="zoom-in" class="secondary" type="button" aria-label="放大画布">+</button></div>
+        </div>
       </section>
       <aside class="assembly-right surface">
-        <div class="panel-tabs" aria-label="工作区面板">
+        <div class="panel-tabs section-tabs" aria-label="工作区面板">
           <button id="node-tab" type="button" aria-pressed="true">节点设置</button>
           <button id="debug-tab" type="button" aria-pressed="false">调试与发布</button>
         </div>
         <section id="node-panel" aria-labelledby="node-heading">
-          <h2 id="node-heading">节点设置</h2><p id="node-description">选择一个节点查看配置。</p>
+          <div class="inspector-heading"><span id="node-icon" class="node-icon" hidden></span><h2 id="node-heading">节点设置</h2></div>
+          <p id="node-description">选择一个节点查看配置。</p>
+          <div id="node-guide" hidden></div>
           <div id="node-fields"></div>
-          <details id="variable-section" hidden><summary>可引用变量</summary><ul id="variables"></ul></details>
+          <details id="variable-section" hidden><summary>可引用变量</summary><p class="aside-note">复制变量到支持模板的字段。上游节点执行后，它的输出才可引用。</p><ul id="variables"></ul></details>
           <div id="edge-list"></div>
           <button id="delete-node" class="secondary" type="button" hidden>移除节点</button>
         </section>
         <section id="debug-panel" aria-label="调试与发布" hidden>
+          <p class="aside-note">保存草稿后试跑并展开节点查看输出。试跑成功后可发布该草稿。</p>
           <form id="run-form">
             <label for="run-input">测试输入</label>
             <textarea id="run-input" rows="3" placeholder="请输入文本，或输入 JSON 对象" required></textarea>
@@ -70,7 +86,6 @@
           <div id="run-result" hidden><h3>运行结果</h3><pre id="run-output"></pre></div>
           <ol id="run-trace" aria-label="节点执行明细"></ol>
           <p id="run-status" role="status"></p>
-          <button id="publish-flow" type="button" disabled>发布工作流</button>
           <p id="publish-status" role="status"></p>
         </section>
       </aside>

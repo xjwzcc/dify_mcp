@@ -2,9 +2,11 @@
 
 const { createHash } = require('node:crypto');
 const { OssClient } = require('../../storage/oss.cjs');
+const { builtInCategories, createCategory, readDocument } = require('./hotel-library.cjs');
 
 const prefix = 'voicecare/knowledge/v1';
 const libraryKey = prefix + '/library.json';
+const categoryKey = prefix + '/categories.json';
 const vectorsKey = prefix + '/indexes/bge-small-zh-v1.5-9507db3-int8.npz';
 const vectorLimit = 36 * 1024 * 1024;
 const jsonLimit = 3 * 1024 * 1024;
@@ -51,7 +53,7 @@ class KnowledgeOssClient extends OssClient {
 }
 
 function openOssLibrary(local, client) {
-  let documents;
+  let documents, customCategories;
   let operation = Promise.resolve();
   const serialize = task => {
     const result = operation.then(task);
@@ -68,10 +70,30 @@ function openOssLibrary(local, client) {
     }
   }
 
-  async function getDocuments() {
-    if (documents) return documents;
+  let bucketCheck;
+  async function checkPrivateBucket() {
     const acl = await client.request('GET', '', { query: { acl: '' }, maxBytes: 65536 });
     if (!/<Grant>private<\/Grant>/.test(acl.toString())) throw new Error('VoiceCare OSS requires a private bucket');
+  }
+
+  async function verifyBucket() {
+    if (!bucketCheck) bucketCheck = checkPrivateBucket().catch(error => { bucketCheck = null; throw error; });
+    await bucketCheck;
+  }
+
+  async function getCategories() {
+    if (customCategories) return customCategories;
+    await verifyBucket();
+    const remote = await client.request('GET', categoryKey, { missing: true, maxBytes: 65536 });
+    const restored = remote ? JSON.parse(remote) : [];
+    if (!Array.isArray(restored)) throw new Error('Invalid VoiceCare OSS category catalog');
+    customCategories = restored;
+    return customCategories;
+  }
+
+  async function getDocuments() {
+    if (documents) return documents;
+    await verifyBucket();
     const remote = await client.request('GET', libraryKey, { missing: true, maxBytes: jsonLimit });
     if (remote) {
       const restored = JSON.parse(remote);
@@ -86,10 +108,21 @@ function openOssLibrary(local, client) {
   }
 
   return {
-    overview: () => serialize(async () => local.overview(await getDocuments())),
+    overview: () => serialize(async () => local.overview(await getDocuments(), await getCategories())),
+    categories: () => serialize(async () => [...builtInCategories, ...await getCategories()]),
+    addCategory: name => serialize(async () => {
+      const previous = await getCategories();
+      const category = createCategory(previous, name);
+      const next = [...previous, category];
+      await put(categoryKey, Buffer.from(JSON.stringify(next)), 65536);
+      customCategories = next;
+      return category;
+    }),
+    document: (id, offset, limit) => serialize(async () => readDocument(await getDocuments(), id, offset, limit)),
     importFile: input => serialize(async () => {
       const previous = await getDocuments();
-      const next = local.prepareImport(input, previous);
+      const categories = await getCategories();
+      const next = local.prepareImport(input, previous, categories);
       const imported = next.at(-1);
       const raw = Buffer.from(input.contents, 'utf8');
       const key = `${prefix}/sources/${imported.id}/${digest(raw)}`;
@@ -97,7 +130,7 @@ function openOssLibrary(local, client) {
       imported.source = key;
       await put(libraryKey, Buffer.from(JSON.stringify(next)), jsonLimit);
       documents = next;
-      return local.overview(next);
+      return local.overview(next, categories);
     }),
     catalog: () => serialize(async () => {
       const publicDocs = (await getDocuments()).map(({ source, ...doc }) => doc);

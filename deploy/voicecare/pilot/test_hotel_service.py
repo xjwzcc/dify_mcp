@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from hotel_booking import booking_details, booking_reply, format_rooms
+from hotel_retrieval import rank_passages
 from hotel_service import detect_hotel_route, feedback_reply, knowledge_reply, previous_turn, remember_turn, search_library
 from hotel_surroundings import parse_surroundings, surroundings_reply
 
@@ -32,6 +33,18 @@ class HotelTests(unittest.TestCase):
             {"category": "member", "title": "会员.json", "chunks": [{"text": "这是另一类资料。", "keywords": ["早餐"]}]},
         ]))
         self.assertEqual(search_library("hotel", "请问早餐几点开始"), [("测试.md", "隔离测试资料：早饭供应说明。")])
+
+    def test_child_matches_recall_one_parent_in_both_channels(self):
+        first = "会场开放时间为八点。"
+        second = "入场时出示电子邀请函。"
+        parent = first + second
+        library = [{"id": "one", "title": "会务", "category": "hotel",
+                    "chunks": [{"text": parent, "children": [first, second]}]}]
+        rows = rank_passages(library, "hotel", "电子邀请函", {first: 0.8, second: 0.35})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["text"], parent)
+        self.assertEqual(rows[0]["keyword_child"], {"number": 2, "text": second})
+        self.assertEqual(rows[0]["semantic_child"], {"number": 1, "text": first})
         self.assertEqual(search_library("room", "早餐"), [])
 
     def test_booking_dates_and_followup_without_inventing_availability(self):
