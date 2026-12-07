@@ -217,7 +217,7 @@ function createStudio(config, state) {
       if (!route.startsWith('/voicecare-studio/')) throw new RequestError(404, 'not_found');
       if (req.headers['x-voicecare-editor'] !== config.editor ||
           !equalSecret(req.headers['x-voicecare-proxy-key'], config.proxyKey)) throw new RequestError(401, 'editor_required');
-      const asset = assets.get(route);
+      const asset = assets.get(route.split('?', 1)[0]);
       if (req.method === 'GET' && asset) {
         res.writeHead(200, { 'Content-Type': `${asset[1]}; charset=utf-8`, 'Cache-Control': 'no-store' });
         return res.end(asset[0]);

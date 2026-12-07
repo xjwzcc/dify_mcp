@@ -38,6 +38,11 @@ test('generic workflows retain a tested published version after a draft edit', a
   const catalog = (await request()).data;
   assert.equal(catalog.flows[0].example, true);
   const fixture = (await request('', 'POST', { name: '测试通用流程' })).data;
+  const deepLink = base.replace('/api/workflows', '/workflows.html') + '?id=' + fixture.id;
+  const page = await fetch(deepLink, { headers });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /通用工作流/);
+  assert.equal((await fetch(deepLink)).status, 401);
   const branchGraph = { nodes: [
     node('start', 'input'), node('route', 'condition', { operator: 'contains', right: '你好' }),
     node('hello', 'output', { template: '甲：{{input.question}}' }), node('fallback', 'output', { template: '其他' }),
