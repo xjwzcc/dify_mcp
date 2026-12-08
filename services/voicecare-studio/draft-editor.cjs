@@ -11,6 +11,7 @@ const labels = new Map([
   ['General', ['问候与兜底', '设置问候、感谢和兜底回复。']],
   ['Reply', ['回复 Prompt', '定义模型回复的角色、语气和规则。']],
 ]);
+const endpoints = new Map([['ChatInput', ['Input', '用户提问']], ['ChatOutput', ['Output', '返回用户']]]);
 
 function nodeKind(type) {
   if (type === 'VoiceCareHotelPromptReply') return 'Reply';
@@ -45,9 +46,23 @@ function selectNode(node, edges) {
 function openDraft(draft) {
   if (draft.locked || !draft.version_token) return null;
   const { nodes, edges } = draft.data;
+  const editable = nodes.map(node => selectNode(node, edges)).filter(Boolean);
+  const byId = new Map(editable.map(node => [node.id, node]));
   return {
     version: draft.version_token, title: draft.name,
-    nodes: nodes.map(node => selectNode(node, edges)).filter(Boolean),
+    nodes: editable,
+    diagram: {
+      nodes: nodes.map(node => {
+        const edit = byId.get(node.id);
+        const [kind, label] = endpoints.get(node.data?.type) || [
+          'Other', String(node.data?.node?.display_name || node.data?.type || 'Langflow 节点').slice(0, 80),
+        ];
+        return { id: node.id, kind: edit?.kind || kind, label: edit?.label || label, editable: Boolean(edit),
+          order: Number.isFinite(node.position?.y) ? node.position.y : 0 };
+      }),
+      edges: edges.filter(edge => typeof edge.source === 'string' && typeof edge.target === 'string')
+        .map(edge => ({ from: edge.source, to: edge.target, context: edge.data?.targetHandle?.fieldName === 'context' })),
+    },
   };
 }
 

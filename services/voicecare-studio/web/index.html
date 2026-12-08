@@ -2,53 +2,96 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>小璟 · 工作流编辑</title>
+  <title>小璟工作台 · 工作流</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./workbench.css">
-  <script src="./studio.js" defer></script><script src="./editor.js" defer></script>
+  <link rel="stylesheet" href="./hotel-editor.css">
+  <script src="./studio.js" defer></script><script src="./hotel-diagram.js" defer></script><script src="./editor.js" defer></script>
 </head>
-<body class="workbench">
+<body class="workbench hotel-editor">
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
-    <nav aria-label="工作台导航"><a href="./workflows.html">通用工作流</a><a aria-current="page" href="./">工作流</a><a href="./knowledge.html">知识库</a></nav>
-    <a id="editor" class="secondary-link" hidden target="_blank" rel="noopener">打开 Langflow 画布</a>
+    <nav aria-label="工作台导航">
+      <a aria-current="page" href="./">工作流</a><a href="./knowledge.html">知识库</a>
+    </nav>
   </header>
-  <main>
-    <div class="page-title"><div><h1>客服工作流</h1><p>编辑节点配置，在右侧试跑并发布草稿。</p></div><p class="release" id="active">正在读取发布状态…</p></div>
-    <div class="workflow-layout">
-      <aside class="flow-nav" aria-label="工作流节点">
-        <h2>节点</h2>
-        <div id="node-list"></div>
-      </aside>
-      <section class="surface inspector" aria-labelledby="node-title">
-        <h2 id="node-title">节点配置</h2>
-        <p id="node-description" class="muted"></p>
+  <main class="hotel-workspace">
+    <header class="hotel-titlebar">
+      <div>
+        <h1>工作流</h1>
+      </div>
+      <details id="release-info" class="release-info">
+        <summary id="active">正在读取线上状态…</summary>
+        <dl><dt>版本 ID</dt><dd id="active-id"></dd><dt id="time-label" hidden>发布时间</dt><dd id="active-time" hidden></dd></dl>
+      </details>
+    </header>
+    <nav class="workspace-views" aria-label="切换工作流视图">
+      <a href="./" aria-current="page">小璟客服</a><a href="./workflows.html">通用画布</a>
+    </nav>
+    <section class="hotel-map" aria-labelledby="flow-title">
+      <header class="hotel-map-header">
+        <div><h2 id="flow-title">小璟客服</h2><p>点击流程中的节点配置，保存后可试跑，验证通过后可发布。</p></div>
+        <a id="editor" class="canvas-link" hidden target="_blank" rel="noopener">Langflow 画布 <span aria-hidden="true">↗</span></a>
+      </header>
+      <div class="hotel-map-scroll" tabindex="0" role="region" aria-label="工作流节点和连线">
+        <div id="hotel-map-stage" class="hotel-map-stage">
+          <canvas id="hotel-wires" aria-hidden="true"></canvas>
+          <div id="node-list" class="hotel-map-nodes"><p>正在读取草稿连线…</p></div>
+        </div>
+      </div>
+      <footer class="hotel-map-footer">
+        <span id="context-legend" hidden>虚线表示会话上下文</span>
+        <span class="map-scroll-hint">横向滚动查看完整流程</span>
+        <details id="flow-connections" hidden><summary>查看连线</summary><ul id="connection-list"></ul></details>
+      </footer>
+    </section>
+    <div class="hotel-layout">
+      <section class="hotel-config" aria-labelledby="node-title">
+        <header class="config-header">
+          <span id="node-mark" class="route-mark" aria-hidden="true" hidden></span>
+          <div><p class="config-label">节点配置</p><h2 id="node-title" tabindex="-1">正在加载节点…</h2><p id="node-description"></p></div>
+        </header>
         <form id="node-form" autocomplete="off">
           <div id="node-fields"></div>
-          <div class="action-line"><button id="save-node" type="submit" disabled>保存草稿</button><p id="node-status" role="status"></p></div>
+          <footer class="config-actions">
+            <p id="node-status" role="status"></p>
+            <button id="save-node" type="submit" disabled>保存草稿</button>
+          </footer>
         </form>
       </section>
-      <aside class="surface trial">
-        <h2>网页调试</h2>
-        <form id="preview">
-          <label for="trial-question">测试问题</label>
-          <textarea id="trial-question" rows="3" maxlength="2000" placeholder="例如，早餐几点开始？" required></textarea>
-          <button type="submit" class="secondary" disabled>试跑草稿</button>
-        </form>
-        <section id="preview-result" class="reply" hidden><h3>草稿回复</h3><p id="preview-answer"></p></section>
-        <p id="preview-status" role="status"></p>
-        <section class="release-box">
-          <h3>验证与发布</h3>
+      <aside class="hotel-testing" aria-label="测试与发布">
+        <div class="section-tabs hotel-tabs" aria-label="测试选项">
+          <button id="preview-tab" type="button" aria-pressed="true" aria-controls="preview-panel">试跑</button>
+          <button id="release-tab" type="button" aria-pressed="false" aria-controls="release-panel">验证与发布</button>
+        </div>
+        <section id="preview-panel" class="testing-panel" aria-labelledby="preview-tab">
+          <form id="preview">
+            <label for="trial-question">测试问题</label>
+            <textarea id="trial-question" rows="3" maxlength="2000" placeholder="输入一条用户可能会问的问题" required></textarea>
+            <div id="try-examples" class="try-examples" aria-label="试跑示例">
+              <button type="button" data-question="你好，你能帮我做什么？">问候</button>
+              <button type="button" data-question="酒店早餐几点开始？">酒店早餐</button>
+              <button type="button" data-question="今天星期几？">日期</button>
+            </div>
+            <button type="submit" disabled>试跑草稿</button>
+          </form>
+          <section id="preview-result" class="response-block" hidden><h3>草稿回复</h3><p id="preview-answer"></p></section>
+          <p id="preview-status" class="testing-status" role="status"></p>
+        </section>
+        <section id="release-panel" class="testing-panel" aria-labelledby="release-tab" hidden>
+          <p class="release-help">先验证一条关键问题，回复符合预期后即可发布。</p>
           <form id="check">
             <label for="question">验收问题</label>
-            <textarea id="question" rows="2" maxlength="2000" required></textarea>
+            <textarea id="question" rows="2" maxlength="2000" placeholder="输入一条发布前要验证的问题" required></textarea>
             <label for="expected">期望回答包含</label>
-            <input id="expected" maxlength="500" required>
-            <button type="submit" class="secondary" disabled>运行验证</button>
+            <input id="expected" maxlength="500" placeholder="填写回复中必须出现的文字" required>
+            <div class="release-actions">
+              <button type="submit" class="secondary" disabled>运行验证</button>
+              <button id="publish" type="button" disabled>发布工作流</button>
+            </div>
           </form>
-          <section id="result" class="reply" hidden><h3>验收回复</h3><p id="answer"></p></section>
-          <button id="publish" type="button" disabled>发布工作流</button>
-          <p id="status" role="status" aria-atomic="true"></p>
+          <p id="status" class="testing-status" role="status" aria-atomic="true"></p>
+          <section id="result" class="response-block" hidden><h3>验收回复</h3><p id="answer"></p></section>
         </section>
       </aside>
     </div>

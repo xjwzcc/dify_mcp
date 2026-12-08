@@ -50,7 +50,9 @@ test('generic workflows retain a tested published version after a draft edit', a
   const deepLink = base.replace('/api/workflows', '/workflows.html') + '?id=' + fixture.id;
   const page = await fetch(deepLink, { headers });
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /通用工作流/);
+  const html = await page.text();
+  assert.match(html, /aria-current="page" href="\.\/">工作流<\/a>/);
+  assert.match(html, /aria-current="page">通用画布<\/a>/);
   assert.equal((await fetch(deepLink)).status, 401);
   const branchGraph = { nodes: [
     node('start', 'input'), node('route', 'condition', { operator: 'contains', right: '你好' }),

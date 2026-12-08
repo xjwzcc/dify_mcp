@@ -2,18 +2,18 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>小璟工作台 · 通用工作流</title>
+  <title>小璟工作台 · 工作流</title>
   <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workbench.css"><link rel="stylesheet" href="./workflows.css">
   <script src="./workflows.js" defer></script>
 </head>
 <body class="workflow-page workbench">
   <header class="topbar">
-    <a class="brand" href="./workflows.html"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
-    <nav aria-label="工作台导航"><a aria-current="page" href="./workflows.html">通用工作流</a><a href="./">小璟原流程</a><a href="./knowledge.html">知识库</a></nav>
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">璟</span> 小璟工作台</a>
+    <nav aria-label="工作台导航"><a aria-current="page" href="./">工作流</a><a href="./knowledge.html">知识库</a></nav>
   </header>
   <main class="assembly">
     <div class="assembly-header">
-      <div><h1>通用工作流</h1><p>打开客服示例或新建工作流，选中节点即可配置、连线和调试。</p></div>
+      <div><h1>工作流</h1><p>从节点库添加节点、连线并配置，保存草稿后可测试和发布。</p></div>
       <div class="workflow-actions">
         <div class="bar-actions"><button id="new-flow" class="secondary" type="button">新建工作流</button>
           <button id="clone-flow" class="secondary" type="button" disabled>复制工作流</button>
@@ -23,6 +23,9 @@
         <p id="action-status" role="status"></p>
       </div>
     </div>
+    <nav class="workspace-views" aria-label="切换工作流视图">
+      <a href="./">小璟客服</a><a href="./workflows.html" aria-current="page">通用画布</a>
+    </nav>
     <form id="create-flow" class="create-flow" hidden>
       <label for="new-name">新工作流名称</label><input id="new-name" maxlength="80" required>
       <button id="confirm-create" type="submit">创建</button><button id="cancel-create" class="secondary" type="button">取消</button>

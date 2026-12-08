@@ -92,6 +92,8 @@ function createStudio(config, state) {
     ['/voicecare-studio/studio.js', ['studio.js', 'application/javascript']],
     ['/voicecare-studio/style.css', ['style.css', 'text/css']],
     ['/voicecare-studio/workbench.css', ['workbench.css', 'text/css']],
+    ['/voicecare-studio/hotel-editor.css', ['hotel-editor.css', 'text/css']],
+    ['/voicecare-studio/hotel-diagram.js', ['hotel-diagram.js', 'application/javascript']],
     ['/voicecare-studio/knowledge.css', ['knowledge.css', 'text/css']],
     ['/voicecare-studio/workflows.html', ['workflows.html', 'text/html']],
     ['/voicecare-studio/workflows.js', ['workflows.js', 'application/javascript']],
