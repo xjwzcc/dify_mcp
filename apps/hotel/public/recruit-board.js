@@ -182,7 +182,7 @@
     const commonHtml = common.length
       ? `<div class="rb-advice">${common.slice(0, 3).map(d => `<div class="tip"><div><b>共性问题：${d.stage} · ${esc(d.label)}</b><p>班级均分 ${d.score}/${d.max}。${esc((RS().DIM_HINTS[d.label] || '建议在课堂上集中讲评该维度的评分要求。'))}</p></div></div>`).join('')}</div>`
       : '<p class="rb-hint">各维度均分未见明显短板，可把课堂时间放在个体差异与证据质量上。</p>';
-    $('#content').innerHTML = title('招聘评分', '', '<button class="secondary" onclick="exportRecruitScores()">导出评分明细</button>') +
+    $('#content').innerHTML = title('招聘管理', '', '<button class="secondary" onclick="exportRecruitScores()">导出评分明细</button>') +
       `<div class="rb-stat">${[
         ['参与学生', doneStudents + ' / ' + list.length, '已产生招聘评分 / 已注册'],
         ['班级平均分', board.overall === null ? '—' : board.overall, band.label + ' · 五环节均分'],
@@ -194,7 +194,8 @@
       `<section class="card"><h3>学生评分明细</h3><div class="tablewrap"><table><thead><tr><th>学生</th>${RS().STAGES.map(s => `<th>${s.label}</th>`).join('')}<th>总分</th><th>水平</th><th>操作</th></tr></thead><tbody>${list.length ? list.map(r => {
         const b = r.recruit;
         return `<tr><td>${esc(r.name)}<br><span class="muted smalltext">${esc(r.id)}</span></td>${RS().STAGES.map(st => { const v = b && b.stages ? b.stages.find(x => x.key === st.key)?.score : null; return `<td class="rb-score ${cls(v)}">${v ?? '—'}</td>`; }).join('')}<td class="rb-score ${cls(b && b.overall)}">${b && b.overall !== null ? b.overall : '—'}</td><td>${b && b.overall !== null ? RS().band(b.overall).label : '未开始'}</td><td><button class="small secondary" onclick="openRecruitDetail('${esc(r.id)}')">查看图表</button></td></tr>`;
-      }).join('') : '<tr><td colspan="9" class="empty">尚无学生记录</td></tr>'}</tbody></table></div></section>`;
+      }).join('') : '<tr><td colspan="9" class="empty">尚无学生记录</td></tr>'}</tbody></table></div></section>` +
+      `<section class="card"><div class="row between"><div><h3>学生操作明细</h3><p class="muted smalltext">每个招聘环节的得分和学生实际完成的业务操作；用于课堂讲评与个体辅导。</p></div><button class="small secondary" onclick="go('teacher')">课堂管理</button></div>${window.recruitOverviewHtml ? window.recruitOverviewHtml(list) : '<p class="muted">招聘操作明细尚未加载。</p>'}</section>`;
     if (typeof addTeachingFooter === 'function') addTeachingFooter();
   };
 })();

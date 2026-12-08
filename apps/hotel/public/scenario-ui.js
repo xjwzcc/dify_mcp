@@ -346,7 +346,7 @@
   teacher = function(){
     if (!session.teacher) return;
     const rows = ranking(), defs = taskDefs(), logs = net.teacherLogs || [];
-    const otherDefs = defs.filter(t => t.id !== 'task1');
+    const moduleCols = [['task1', '招聘管理'], ['task2', '排班考勤'], ['task5', '薪酬核算'], ['task3', '绩效管理'], ['task6', '培训管理'], ['task4', '员工关系']];
     const classes = (typeof classroom !== 'undefined' && classroom.classes) || [];
     const pending = learning.submissions.filter(s => s.status === '待批阅');
     const reviewed = learning.submissions.filter(s => s.status === '已评价');
@@ -355,27 +355,26 @@
     const latestFor = id => logs.find(l => l.student === id);
     const moduleName = key => (typeof classModules !== 'undefined' && classModules[key]) || moduleLabels[key] || key;
     $('#content').innerHTML = title(
-      '课堂总览',
-      '班级阶段、学生进度、个人状态与提交批阅集中管理；查看学生时不会改动其业务记录',
+      '课堂管理',
+      '班级阶段、六个业务模块进度、个人状态与提交批阅集中管理；模块评分与操作明细请从左侧对应模块进入',
       '<button onclick="editClass()">＋ 新建教学班</button><button class="secondary" onclick="exportClass()">导出班级成绩</button><button class="secondary" onclick="backupDatabase()">备份数据库</button>'
     ) +
       `<div class="statgrid">${metricCard('当前学生', rows.length, '所选班级')}${metricCard('情景任务平均分', avg, '满分600；未提交按0计')}${metricCard('待批阅提交', pending.length, '情景任务成果')}${metricCard('已评价提交', reviewed.length, '已反馈学生端')}</div>` +
-      `<section class="card"><div class="row between"><div><h3>招聘实训 · 模块明细</h3><p class="muted smalltext">与学生端五个模块一一对应：每个格子显示该模块得分和学生实际完成的业务操作。</p></div><button class="small secondary" onclick="go('recruitBoard')">打开评分图表</button></div>${window.recruitOverviewHtml ? window.recruitOverviewHtml(rows) : '<p class="muted">招聘模块明细尚未加载。</p>'}</section>` +
       `<section class="card"><div class="row between"><div><h3>班级与阶段控制</h3><p class="muted smalltext">入口、业务修改、工单提交和评分开关对已登录学生立即生效。</p></div><button class="small secondary" onclick="moveClassStudent()">调整学生归班</button></div>` +
       (classes.length ? `<div class="grid">${classes.map(c => `<section class="card" style="margin:0"><div class="row between"><h2>${esc(c.name)}</h2><span class="hr-pill ${c.entry ? '' : 'bad'}">${c.entry ? '入口开放' : '入口关闭'}</span></div><p>阶段：<b>${esc(c.stage)}</b> · 已注册 ${esc(c.students || 0)} 人</p><p class="smalltext">业务${c.write ? '可操作' : '只读'} · 提交${c.submit ? '开放' : '暂停'} · 评分${c.score ? '开放' : '暂停'} · 新生注册${c.enrollment ? '开放' : '关闭'}</p><p class="smalltext">开放模块：${c.modules.map(moduleName).join('、') || '无'}</p><div class="row"><button class="small" onclick="editClass('${c.id}')">配置阶段与开关</button><button class="small ${c.entry ? 'danger' : 'secondary'}" onclick="toggleClass('${c.id}')">${c.entry ? '关闭入口' : '开放入口'}</button><button class="small secondary" onclick="classroom.selected='${c.id}';renderPage()">只看本班</button></div></section>`).join('')}</div>` : '<div class="card empty">还没有教学班，请先新建教学班。</div>') +
       `<div class="notice smalltext">入口开关对已有登录立即生效；“新生注册”只影响首次建号。收卷只读保留查看、备份与师生交流。</div></section>` +
-      `<section class="card"><div class="row between"><div><h3>其他模块进度与个人状态</h3><p class="muted smalltext">招聘管理已在上方按五个模块展开；这里保留其余业务模块的完成度与最近操作。</p></div><input aria-label="搜索学生" placeholder="姓名或学号" value="${esc(learning.search)}" onchange="learning.search=this.value;renderPage()"></div>` +
-      `<div class="tablewrap"><table><thead><tr><th>学生 / 班级</th>${otherDefs.map(t => `<th>${esc(t.title.slice(0, 4))}</th>`).join('')}<th>情景任务</th><th>业务概况</th><th>最近操作</th><th>查看</th></tr></thead><tbody>${rows.map(r => {
+      `<section class="card"><div class="row between"><div><h3>六个模块进度与个人状态</h3><p class="muted smalltext">这里保留全班汇总；每个模块的班级均分、步骤覆盖和个体明细请从左侧对应模块进入。</p></div><input aria-label="搜索学生" placeholder="姓名或学号" value="${esc(learning.search)}" onchange="learning.search=this.value;renderPage()"></div>` +
+      `<div class="tablewrap"><table><thead><tr><th>学生 / 班级</th>${moduleCols.map(([, label]) => `<th>${label}</th>`).join('')}<th>情景任务</th><th>业务概况</th><th>最近操作</th><th>查看</th></tr></thead><tbody>${rows.map(r => {
         const ownSubs = learning.submissions.filter(s => s.studentId === r.id);
         const ownReviewed = ownSubs.filter(s => s.status === '已评价');
         const latest = latestFor(r.id);
         const attention = pending.some(s => s.studentId === r.id) ? '有待批阅提交' : Object.keys(r.results).length === 0 ? '尚未提交内置任务' : Object.values(r.results).some(v => v.score < 60) ? '决策质量需辅导' : '继续推进未完成项目';
-        return `<tr><td><b>${esc(r.name)}</b><br><span class="muted smalltext">${esc(r.id)} · ${esc(classOf(r.classId))}</span></td>${otherDefs.map(t => {
-          const p = (r.progress && r.progress[t.id]) || [];
-          const result = r.results && r.results[t.id];
+        return `<tr><td><b>${esc(r.name)}</b><br><span class="muted smalltext">${esc(r.id)} · ${esc(classOf(r.classId))}</span></td>${moduleCols.map(([taskId]) => {
+          const p = (r.progress && r.progress[taskId]) || [];
+          const result = r.results && r.results[taskId];
           return `<td>${result ? `<b>${esc(result.score)}分</b>` : `<span class="muted">${p.filter(Boolean).length}/${p.length}步</span>`}</td>`;
         }).join('')}<td>${ownSubs.length}份<br><span class="muted smalltext">已评${ownReviewed.length}</span></td><td>录用 ${esc(r.summary.hires)} · 绩效 ${esc(r.summary.performance)}<br><span class="muted smalltext">在册 ${esc(r.summary.employees)} · 操作 ${esc(r.logCount)}</span></td><td>${latest ? `${esc(latest.action)}<br><span class="muted smalltext">${esc(new Date(latest.time).toLocaleString('zh-CN'))}</span>` : '<span class="muted">暂无记录</span>'}<br><span class="hr-pill ${attention === '有待批阅提交' ? 'warn' : ''}">${esc(attention)}</span></td><td><button class="small secondary" onclick="viewStudent('${r.id}')">查看个人过程</button></td></tr>`;
-      }).join('') || `<tr><td colspan="${otherDefs.length + 5}" class="empty">当前班级还没有学生记录。</td></tr>`}</tbody></table></div></section>` +
+      }).join('') || `<tr><td colspan="${moduleCols.length + 5}" class="empty">当前班级还没有学生记录。</td></tr>`}</tbody></table></div></section>` +
       `<section class="card" id="teacherReviews"><div class="row between"><div><h3>提交与批阅</h3><p class="muted smalltext">情景任务成果按状态集中在这里，不再单独占用一个教师导航项。</p></div><span class="hr-pill ${pending.length ? 'warn' : ''}">${pending.length} 份待批阅</span></div>` +
       `<div class="tablewrap"><table><thead><tr><th>学生</th><th>情景任务</th><th>提交时间</th><th>状态</th><th>成绩</th><th>修订</th><th>操作</th></tr></thead><tbody>${[...learning.submissions].sort((a, b) => (a.status === '待批阅' ? 0 : 1) - (b.status === '待批阅' ? 0 : 1) || String(b.submittedAt).localeCompare(String(a.submittedAt))).map(s => `<tr><td>${esc(s.name)} / ${esc(s.studentId)}</td><td>${esc((learning.orders.find(o => o.id === s.orderId) || {}).title || '情景任务')}</td><td>${esc(new Date(s.submittedAt).toLocaleString('zh-CN'))}</td><td><span class="hr-pill ${s.status === '待批阅' ? 'warn' : s.status === '退回修改' ? 'bad' : ''}">${esc(s.status)}</span></td><td>${s.score == null ? '待评' : esc(s.score)}</td><td>第${esc(s.attempt)}次</td><td><button class="small" onclick="reviewWorkorder('${s.orderId}','${s.studentId}')">查看与评价</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无学生提交</td></tr>'}</tbody></table></div></section>`;
   };
