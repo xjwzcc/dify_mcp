@@ -1,5 +1,5 @@
 'use strict';
-// 教师端“招聘评分”：把招聘管理六环节的评分数据画成图表，并生成分析建议。
+// 教师端“招聘评分”：把招聘管理五环节的评分数据画成图表，并生成分析建议。
 (function(){
   const RS = () => window.RecruitScore;
   const style = document.createElement('style');
@@ -7,45 +7,45 @@
   .rb-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;margin-bottom:14px}
   @media(max-width:1000px){.rb-grid{grid-template-columns:1fr}}
   .rb-bars{display:flex;flex-direction:column;gap:11px;margin-top:6px}
-  .rb-row{display:grid;grid-template-columns:78px 1fr 42px 46px;align-items:center;gap:10px;font-size:12px}
+  .rb-row{display:grid;grid-template-columns:96px 1fr 46px 58px;align-items:center;gap:10px;font-size:14px}
   .rb-row>span{color:#41545e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rb-track{height:14px;border-radius:7px;background:#edf2f3;overflow:hidden}
   .rb-track i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#1a8d7c,#12796c);transition:width .4s}
-  .rb-row b{font-size:13px;color:#203541;text-align:right;font-variant-numeric:tabular-nums}
-  .rb-row small{font-size:11px;color:#8a9aa2;text-align:right}
+  .rb-row b{font-size:15px;color:#203541;text-align:right;font-variant-numeric:tabular-nums}
+  .rb-row small{font-size:13px;color:#8a9aa2;text-align:right}
   .rb-radar{width:100%;max-width:330px;display:block;margin:0 auto}
   .rb-radar .grid{fill:none;stroke:#e4ebed}
   .rb-radar .axis{stroke:#e4ebed}
   .rb-radar .shape{fill:#12796c22;stroke:#12796c;stroke-width:2}
-  .rb-radar text{font-size:11px;fill:#5c6f79}
+  .rb-radar text{font-size:12.5px;fill:#5c6f79}
   .rb-radar .val{font-weight:700;fill:#12796c}
   .rb-stat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
   @media(max-width:900px){.rb-stat{grid-template-columns:repeat(2,1fr)}}
   .rb-stat .card{padding:16px 18px}
-  .rb-stat .metric{font-size:26px;margin-top:4px}
+  .rb-stat .metric{font-size:29px;margin-top:4px}
   .rb-score{font-weight:700;font-variant-numeric:tabular-nums}
   .rb-good{color:#12796c}.rb-mid{color:#94600f}.rb-low{color:#ba4750}.rb-none{color:#a7b4ba;font-weight:400}
   .rb-advice{display:flex;flex-direction:column;gap:9px;margin-top:4px}
-  .rb-advice div{display:flex;gap:9px;padding:10px 12px;border-radius:8px;background:#f5f8f9;font-size:12.5px;line-height:1.7;color:#3c5059}
+  .rb-advice div{display:flex;gap:9px;padding:11px 13px;border-radius:8px;background:#f5f8f9;font-size:14px;line-height:1.7;color:#3c5059}
   .rb-advice div:before{content:'';width:3px;border-radius:2px;background:#12796c;flex:none}
   .rb-advice div.warn{background:#fdf3f1}.rb-advice div.warn:before{background:#ba4750}
   .rb-advice div.tip{background:#fdf8ee}.rb-advice div.tip:before{background:#d5aa61}
-  .rb-advice b{color:#203541;display:block;font-size:12.5px}
-  .rb-advice p{margin:2px 0 0;font-size:12px;color:#5c6f79;line-height:1.7}
+  .rb-advice b{color:#203541;display:block;font-size:14px}
+  .rb-advice p{margin:2px 0 0;font-size:13.5px;color:#5c6f79;line-height:1.7}
   .rb-dims{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:6px}
   .rb-dim{background:#f7fafb;border-radius:9px;padding:12px 14px}
-  .rb-dim h4{margin:0 0 8px;font-size:12.5px;color:#203541;display:flex;justify-content:space-between;gap:8px}
-  .rb-dim h4 b{font-size:13px}
-  .rb-dimrow{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;font-size:11.5px;color:#5c6f79;margin:7px 0}
+  .rb-dim h4{margin:0 0 8px;font-size:14px;color:#203541;display:flex;justify-content:space-between;gap:8px}
+  .rb-dim h4 b{font-size:14.5px}
+  .rb-dimrow{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;font-size:13px;color:#5c6f79;margin:7px 0}
   .rb-dimrow .rb-track{grid-column:1/-1;height:7px;border-radius:4px}
   .rb-dimrow .rb-track i{border-radius:4px}
   .rb-dimrow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rb-dimrow em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
   .rb-total{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}
   .rb-total b{font-size:40px;line-height:1.1;color:#12796c}
-  .rb-total span{font-size:12px;color:#72838b}
-  .rb-total i{font-style:normal;margin-left:auto;font-size:12px;color:#72838b}
-  .rb-hint{font-size:11.5px;color:#8a9aa2;margin-top:10px}
+  .rb-total span{font-size:13px;color:#72838b}
+  .rb-total i{font-style:normal;margin-left:auto;font-size:13px;color:#72838b}
+  .rb-hint{font-size:13px;color:#8a9aa2;margin-top:10px}
   .rb-mini{display:flex;gap:3px}
   .rb-mini i{flex:1;height:5px;border-radius:3px;background:#e6edee}
   .rb-mini i.on{background:#12796c}
@@ -100,9 +100,9 @@
     };
   }
   function radar(stages, size = 300) {
-    const cx = size / 2, cy = size / 2 + 4, R = size / 2 - 46;
+    const cx = size / 2, cy = size / 2 + 4, R = size / 2 - 46, step = Math.PI * 2 / Math.max(1, stages.length);
     const pt = (i, v) => {
-      const a = -Math.PI / 2 + i * Math.PI / 3;
+      const a = -Math.PI / 2 + i * step;
       return [cx + Math.cos(a) * R * Math.max(0, Math.min(100, v)) / 100, cy + Math.sin(a) * R * Math.max(0, Math.min(100, v)) / 100];
     };
     const rings = [25, 50, 75, 100].map(v => `<polygon class="grid" points="${stages.map((_, i) => pt(i, v).join(',')).join(' ')}"/>`).join('');
@@ -116,12 +116,12 @@
       return `<circle cx="${x}" cy="${y}" r="3" fill="#12796c"/>`;
     }).join('');
     const labels = stages.map((s, i) => {
-      const a = -Math.PI / 2 + i * Math.PI / 3;
+      const a = -Math.PI / 2 + i * step;
       const x = cx + Math.cos(a) * (R + 26), y = cy + Math.sin(a) * (R + 22);
       const anchor = Math.abs(Math.cos(a)) < 0.2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end';
       return `<text x="${x}" y="${y}" text-anchor="${anchor}">${s.short}<tspan class="val" dx="4">${Number.isFinite(s.score) ? s.score : '—'}</tspan></text>`;
     }).join('');
-    return `<svg class="rb-radar" viewBox="0 0 ${size} ${size}" role="img" aria-label="六环节评分雷达图">${rings}${axes}<polygon class="shape" points="${points}"/>${dots}${labels}</svg>`;
+    return `<svg class="rb-radar" viewBox="0 0 ${size} ${size}" role="img" aria-label="五环节评分雷达图">${rings}${axes}<polygon class="shape" points="${points}"/>${dots}${labels}</svg>`;
   }
   function adviceList(list) {
     return `<div class="rb-advice">${list.map(a => `<div class="${a.tone || ''}"><div><b>${esc(a.title)}</b><p>${esc(a.text)}</p></div></div>`).join('')}</div>`;
@@ -143,8 +143,8 @@
     const o = opts || {};
     const band = RS().band(board.overall);
     const advice = RS().advice(board, { skipCounts: !!o.classView });
-    return `<div class="rb-total"><b>${board.overall === null ? '—' : board.overall}</b><span>总分 / 100 · ${band.label}</span><i>已提交 ${board.submitted}/6 个环节</i></div>
-      <div class="rb-grid"><section class="card"><h3>六环节得分</h3>${bars(board.stages.map(s => ({ ...s, avg: (Number.isFinite(s.score) ? s.score : (Number.isFinite(s.avg) ? s.avg : null)) })))}${countsLine(board)}</section><section class="card"><h3>能力雷达</h3>${radar(board.stages.map(s => ({ ...s, score: (Number.isFinite(s.score) ? s.score : (Number.isFinite(s.avg) ? s.avg : null)) })))}</section></div>
+    return `<div class="rb-total"><b>${board.overall === null ? '—' : board.overall}</b><span>总分 / 100 · ${band.label}</span><i>已提交 ${board.submitted}/5 个环节</i></div>
+      <div class="rb-grid"><section class="card"><h3>五环节得分</h3>${bars(board.stages.map(s => ({ ...s, avg: (Number.isFinite(s.score) ? s.score : (Number.isFinite(s.avg) ? s.avg : null)) })))}${countsLine(board)}</section><section class="card"><h3>能力雷达</h3>${radar(board.stages.map(s => ({ ...s, score: (Number.isFinite(s.score) ? s.score : (Number.isFinite(s.avg) ? s.avg : null)) })))}</section></div>
       <section class="card"><h3>分析建议</h3>${adviceList(advice)}</section>
       <section class="card"><h3>评分维度明细</h3>${dimsHtml(board.stages.map(s => ({ ...s, score: (Number.isFinite(s.score) ? s.score : (Number.isFinite(s.avg) ? s.avg : null)) })))}</section>`;
   }
@@ -182,14 +182,14 @@
     const commonHtml = common.length
       ? `<div class="rb-advice">${common.slice(0, 3).map(d => `<div class="tip"><div><b>共性问题：${d.stage} · ${esc(d.label)}</b><p>班级均分 ${d.score}/${d.max}。${esc((RS().DIM_HINTS[d.label] || '建议在课堂上集中讲评该维度的评分要求。'))}</p></div></div>`).join('')}</div>`
       : '<p class="rb-hint">各维度均分未见明显短板，可把课堂时间放在个体差异与证据质量上。</p>';
-    $('#content').innerHTML = title('招聘评分', '招聘管理六环节评分数据 · 班级图表、个体诊断与教学建议', '<button class="secondary" onclick="exportRecruitScores()">导出评分明细</button>') +
+    $('#content').innerHTML = title('招聘评分', '', '<button class="secondary" onclick="exportRecruitScores()">导出评分明细</button>') +
       `<div class="rb-stat">${[
         ['参与学生', doneStudents + ' / ' + list.length, '已产生招聘评分 / 已注册'],
-        ['班级平均分', board.overall === null ? '—' : board.overall, band.label + ' · 六环节均分'],
-        ['环节完成度', board.submitted + ' / 6', '班级层面已产生评分的环节'],
+        ['班级平均分', board.overall === null ? '—' : board.overall, band.label + ' · 五环节均分'],
+        ['环节完成度', board.submitted + ' / 5', '班级层面已产生评分的环节'],
         ['最弱环节', weak ? weak.label : '—', weak ? '均分 ' + weak.avg + '，建议课堂重点讲评' : '尚无数据']
       ].map(([l, v, h]) => `<div class="card"><div class="label">${l}</div><div class="metric">${v}</div><div class="muted smalltext">${h}</div></div>`).join('')}</div>` +
-      `<div class="rb-grid"><section class="card"><h3>六环节班级平均分</h3>${bars(board.stages)}<p class="rb-hint">每环节满分 100，按已提交该环节评分的学生取平均；括号内为提交人数。</p></section><section class="card"><h3>班级能力雷达</h3>${radar(board.stages)}<p class="rb-hint">雷达形状越接近正六边形，说明六环节发展越均衡。</p></section></div>` +
+      `<div class="rb-grid"><section class="card"><h3>五环节班级平均分</h3>${bars(board.stages)}<p class="rb-hint">每环节满分 100，按已提交该环节评分的学生取平均；右侧为提交人数。</p></section><section class="card"><h3>班级能力雷达</h3>${radar(board.stages)}<p class="rb-hint">雷达形状越接近正五边形，说明五环节发展越均衡。</p></section></div>` +
       `<section class="card"><h3>班级分析建议</h3>${adviceList(advice)}${commonHtml}</section>` +
       `<section class="card"><h3>学生评分明细</h3><div class="tablewrap"><table><thead><tr><th>学生</th>${RS().STAGES.map(s => `<th>${s.label}</th>`).join('')}<th>总分</th><th>水平</th><th>操作</th></tr></thead><tbody>${list.length ? list.map(r => {
         const b = r.recruit;

@@ -1,6 +1,6 @@
 import {DATA} from './operations-data.mjs';
 import {CHANNELS,channelTotals,audit} from './operations-core.mjs';
-import {ensureMeasurements,scoreMeasurements,measurementInput} from './measurement-core.mjs';
+import {ensureMeasurements,measurementInput} from './measurement-core.mjs';
 
 const text=v=>String(v??'').trim();
 const numeric=v=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v));
@@ -9,14 +9,14 @@ const dimension=(key,label,max,items)=>({key,label,max,score:items.reduce((a,x)=
 const result=dims=>({dims,total:dims.reduce((a,x)=>a+x.score,0),scoredAt:new Date().toISOString(),ruleVersion:'2026-12-07-v4'});
 
 export function ensureState(s){
- s.moduleAssessments??={};s.moduleAssessmentHistory??={};s.selectionRecords??={};s.selectionDrafts??={};s.interviewReceipts??={};s.reportAnswers??={rates:{},weakest:'',evidence:'',action:''};s.reportAnswers.rates??={};ensureMeasurements(s);
+ s.moduleAssessments??={};s.moduleAssessmentHistory??={};s.selectionRecords??={};s.selectionDrafts??={};s.interviewReceipts??={};s.reportAnswers??={rates:{},weakest:'',action:''};s.reportAnswers.rates??={};ensureMeasurements(s);
  for(const[id,r]of Object.entries(s.interviews||{}))if(r&&!s.selectionRecords[id]&&!s.selectionDrafts[id])s.selectionRecords[id]={...emptySelection(),time:r.time||'',interviewer:r.interviewer||'',mode:r.mode||'',evidence:r.note||'',decision:({推荐:'hire',备选:'reserve',不推荐:'reject'})[r.result]||'',source:'原甄选记录',savedAt:r.savedAt||s.createdAt};
  return s;
 }
 export function assessmentInput(s,module){
  if(module==='channels')return {selection:[...s.channelSelection].sort(),reason:s.channelReason};
  if(module==='screening')return DATA.resumes.map(r=>({id:r.id,record:s.screening[r.id]||null}));
- if(module==='selection')return {records:s.selectionRecords,drafts:s.selectionDrafts,screening:DATA.resumes.map(p=>[p.id,s.screening[p.id]?.decision||null])};
+ if(module==='selection')return {records:s.selectionRecords,drafts:s.selectionDrafts,screening:DATA.resumes.map(p=>[p.id,s.screening[p.id]?.decision||null]),measurements:measurementInput(s)};
  if(module==='measurements')return measurementInput(s);
  if(module==='reports')return {metricVersion:'2026-12-07-seven-rates',answers:s.reportAnswers};
  throw Error('未知评分模块');
@@ -38,13 +38,13 @@ export const SCREENING_REFERENCE={r01:{decision:'A',reasons:['酒店前台经历
 export function scoreScreening(s){
  const records=DATA.resumes.map(p=>({p,r:s.screening[p.id],ref:SCREENING_REFERENCE[p.id]}));
  const saved=records.filter(x=>x.r).length,correct=records.filter(x=>x.r?.decision===x.ref.decision).length;
- const reasonCount=records.filter(({r,ref})=>r&&ref.tokens.test((r.reasons||[]).join(' ')+' '+(r.note||''))).length;
+ const reasonCount=records.filter(({r,ref})=>r&&text(r.note).length>=12&&ref.tokens.test(r.note)).length;
  const notes=records.filter(x=>text(x.r?.note).length>=8).length;
  return result([
   dimension('coverage','处理完整性',20,[item('已保存的筛选记录',20,saved*2,`${saved}/10份已保存；未保存草稿不计入。`)]),
   dimension('decisions','岗位匹配判断',40,records.map(({p,r,ref})=>item(`${p.name} · ${r?.decision||'未处理'}`,4,r?.decision===ref.decision?4:0,`参照${ref.decision}类：${ref.reasons.join('；')}。`))),
-  dimension('evidence','筛选依据',30,[item('依据与实际缺口对应',20,reasonCount*2,`${reasonCount}/10份理由涉及该候选人关键能力或条件。`),item('具体文字记录',10,notes,`${notes}/10份补充依据不少于8字。`)]),
-  dimension('consistency','记录一致性',10,[item('不通过及备选理由',10,records.reduce((a,{r})=>a+(r&&(r.decision==='A'||r.reasons?.length)?1:0),0),'逐份核对备选和不通过记录是否有理由。')])
+  dimension('evidence','筛选依据',30,[item('依据与实际缺口对应',20,reasonCount*2,`${reasonCount}/10份文字依据涉及该候选人关键能力或条件。`),item('具体文字记录',10,notes,`${notes}/10份填写了不少于8字的筛选依据。`)]),
+  dimension('consistency','记录一致性',10,[item('筛选依据完整',10,records.reduce((a,{r})=>a+(r&&text(r.note).length>=8?1:0),0),'逐份核对A/B/C记录是否填写了明确文字依据。')])
  ]);
 }
 
@@ -84,11 +84,16 @@ export function scoreSelection(s){ensureState(s);const ps=selectionCandidates(s)
  const consistent=issues.filter(x=>!x.issues.length).length;
  const responses=cases.reduce((a,{r,ref})=>{if(!r||!ref)return a;if(ref.recommend!=='hire')return a+(r.offerStatus==='notSent'?1:0);if(r.offerStatus==='notSent')return a+.5;return a+(ref.response==='accepted'?['accepted','onboarded'].includes(r.offerStatus):r.offerStatus===ref.response?1:0);},0);
  const evidence=cases.filter(x=>text(x.r?.evidence).length>=20&&/核对|入住|退房|英语|语言|PMS|Opera|授权|投诉|账务|操作|到面|改期|翻译/.test(x.r.evidence)).length;
+ const aList=DATA.resumes.filter(p=>s.screening[p.id]?.decision==='A'),aMax=aList.length||1;
+ const invited=aList.filter(p=>s.invitations[p.id]).length;
+ const mbti=aList.filter(p=>s.measurements[p.id]?.mbti?.status==='completed').length;
+ const belbin=aList.filter(p=>s.measurements[p.id]?.belbin?.status==='completed').length;
  return result([
-  dimension('records','流程记录',20,[item('候选人记录覆盖',10,saved/max*10,`当前需处理${ps.length}人，已保存${saved}人。`),item('面试安排及到面',10,ready/max*10,`${ready}人的时间、面试官、方式与到面状态完整。`)]),
-  dimension('evaluation','面试评价',25,[item('评分与面试证据对应',25,scoreMatch/max*25,'实际到面者逐项与案例评价比对，允许1分差异；未到面者不得填实际评分。')]),
+  dimension('assessment','测评完成',15,[item('邀约与问卷分配',5,invited/aMax*5,`A类候选人${aList.length}名，已发送邀约${invited}名。`),item('MBTI问卷完成',5,mbti/aMax*5,`${mbti}/${aList.length}名完成MBTI维度问卷。`),item('贝尔宾问卷完成',5,belbin/aMax*5,`${belbin}/${aList.length}名完成贝尔宾团队角色问卷。`)]),
+  dimension('records','流程记录',15,[item('候选人记录覆盖',8,saved/max*8,`当前需处理${ps.length}人，已保存${saved}人。`),item('面试安排及到面',7,ready/max*7,`${ready}人的时间、面试官、方式与到面状态完整。`)]),
+  dimension('evaluation','面试评价',20,[item('评分与面试证据对应',20,scoreMatch/max*20,'实际到面者逐项与案例评价比对，允许1分差异；未到面者不得填实际评分。')]),
   dimension('judgement','甄选结论',20,[item('初试、复试与录用建议',20,appropriate/max*20,`${appropriate}/${ps.length}人的到面、两轮结论与录用建议符合案例证据。`)]),
-  dimension('process','录用流程一致性',25,[item('Offer、到岗与转正记录',15,consistent/max*15,issues.map(x=>`${x.p.name}：${x.issues.join('；')||'未发现流程冲突'}`).join('。')+(ps.length?'':'当前未生成候选名单。')),item('候选人回复记录',10,responses/max*10,'已发出Offer者的回复应与面谈补充资料相符；尚未发出者保留未发出状态，不虚构接受或到岗。')]),
+  dimension('process','录用流程一致性',20,[item('Offer、到岗与转正记录',12,consistent/max*12,issues.map(x=>`${x.p.name}：${x.issues.join('；')||'未发现流程冲突'}`).join('。')+(ps.length?'':'当前未生成候选名单。')),item('候选人回复记录',8,responses/max*8,'已发出Offer者的回复应与面谈补充资料相符；尚未发出者保留未发出状态，不虚构接受或到岗。')]),
   dimension('evidence','评价依据',10,[item('回答与行动证据',10,evidence/max*10,`${evidence}份记录有不少于20字的岗位相关证据。`)])
  ]);
 }
@@ -120,8 +125,8 @@ export function scoreReports(s){ensureState(s);const a=s.reportAnswers,rates=a.r
  const weakest=REPORT_METRICS.filter(m=>m.denominator).sort((a,b)=>metricValue(a)-metricValue(b))[0];
  return result([
   dimension('calculation','指标计算',70,evaluations),
-  dimension('diagnosis','数据判断',15,[item('相对流失分析',10,a.weakest===weakest.key?10:0,`本批次七项比率中最低为${weakest.label}（${metricValue(weakest).toFixed(1)}%），此项按相对流失比例判断。`),item('数据依据',5,text(a.evidence).length>=12&&(/150|100|66\.7|66\.67|三分之|初筛|简历合格/.test(a.evidence))?5:0,'判断依据应引用本批次相关人数、比率或简历合格环节数据。')]),
+  dimension('diagnosis','数据判断',15,[item('相对流失分析',15,a.weakest===weakest.key?15:0,`本批次七项比率中最低为${weakest.label}（${metricValue(weakest).toFixed(1)}%），此项按相对流失比例判断。`)]),
   dimension('action','改进措施',15,[item('针对性行动',10,text(a.action).length>=15&&/岗位|条件|文案|渠道|初筛|任职|来源|资格|精准|要求/.test(a.action)?10:0,'检查是否提出针对简历获取与初筛环节的明确措施。'),item('可执行与可检验',5,/核对|调整|修改|统计|对比|跟踪|每周|下批|下轮|复查|验证|评估/.test(a.action)?5:0,'措施中需有可执行动作或后续验证方式。')])
  ]);
 }
-export function submitModule(s,module){ensureState(s);const scorer={channels:scoreChannels,screening:scoreScreening,measurements:scoreMeasurements,selection:scoreSelection,reports:scoreReports}[module];if(!scorer)throw Error('未知评分模块');const r={...scorer(s),input:JSON.stringify(assessmentInput(s,module))};s.moduleAssessments[module]=r;s.moduleAssessmentHistory[module]??=[];s.moduleAssessmentHistory[module].push(structuredClone(r));audit(s,'提交模块评分',`${module} / ${r.total}分`);return r;}
+export function submitModule(s,module){ensureState(s);const scorer={channels:scoreChannels,screening:scoreScreening,selection:scoreSelection,reports:scoreReports}[module];if(!scorer)throw Error('未知评分模块');const r={...scorer(s),input:JSON.stringify(assessmentInput(s,module))};s.moduleAssessments[module]=r;s.moduleAssessmentHistory[module]??=[];s.moduleAssessmentHistory[module].push(structuredClone(r));audit(s,'提交模块评分',`${module} / ${r.total}分`);return r;}

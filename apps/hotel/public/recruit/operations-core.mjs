@@ -72,8 +72,8 @@ export function channelTotals(ids){const list=CHANNELS.filter(c=>ids.includes(c.
 export function submitChannels(s){if(!s.channelSelection.length)throw Error('请选择招聘渠道');const t=channelTotals(s.channelSelection);if(t.cost>3000)throw Error('方案费用超过3000元预算');s.channelSubmitted={ids:[...s.channelSelection],reason:s.channelReason,totals:t,time:new Date().toISOString(),status:s.published?'已投放':'方案已保存'};audit(s,'提交渠道方案',`${t.list.length}个渠道，方案预算${t.cost}元`);}
 export function saveDecision(s,id,data){
  if(!DATA.resumes.some(r=>r.id===id))throw Error('候选人不存在');if(!['A','B','C'].includes(data.decision))throw Error('请选择筛选结论');
- if(data.decision!=='A'&&!data.reasons?.length)throw Error('请记录筛选理由');if(!data.reasons?.length&&!trim(data.note))throw Error('请记录筛选依据');
- const prev=s.screening[id];s.screening[id]={...data,time:new Date().toISOString(),history:prev?[...(prev.history||[]),{...prev,history:undefined}]:[]};delete s.screeningDrafts[id];s.reviewSubmitted=false;audit(s,'保存筛选结果',`${DATA.resumes.find(r=>r.id===id).name} / ${data.decision}`);
+ const note=trim(data.note);if(note.length<8)throw Error('请填写不少于8字的筛选依据');
+ const prev=s.screening[id];s.screening[id]={...data,reasons:[],note,time:new Date().toISOString(),history:prev?[...(prev.history||[]),{...prev,history:undefined}]:[]};delete s.screeningDrafts[id];s.reviewSubmitted=false;audit(s,'保存筛选结果',`${DATA.resumes.find(r=>r.id===id).name} / ${data.decision}`);
 }
 export function screeningCounts(s){const result={total:DATA.resumes.length,decided:0,A:0,B:0,C:0};for(const r of DATA.resumes){const d=s.screening[r.id]?.decision;if(d&&d in result){result[d]++;result.decided++;}}result.pending=result.total-result.decided;return result;}
 // 历史案例与本轮候选人分开统计；漏斗和渠道表的数量与费用相互对账。

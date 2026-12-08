@@ -7,6 +7,21 @@ const courseSession=require('../../storage/course-session.cjs');
 (async()=>{
 const {seed,evaluate,upgrade}=require('./domain.cjs');
 const RecruitScore=require('./public/recruit-score.js');
+const RECRUIT_RATE_KEYS=['screenRate','invitationRate','attendanceRate','interviewRate','secondRate','offerRate','entryRate'];
+function recruitDetail(v4){
+ if(!v4)return null;
+ const screening=Object.values(v4.screening||{}).filter(x=>x&&x.decision);
+ const records=Object.values(v4.selectionRecords||{});
+ const measurements=Object.values(v4.measurements||{});
+ const rates=(v4.reportAnswers&&v4.reportAnswers.rates)||{};
+ return{
+  job:{title:String(v4.job?.title||''),headcount:Number(v4.job?.headcount||0),published:!!v4.published},
+  channel:{count:Array.isArray(v4.channelSelection)?v4.channelSelection.length:0,cost:Number(v4.channelSubmitted?.totals?.cost||0),reasonLength:String(v4.channelReason||'').trim().length,submitted:!!v4.channelSubmitted},
+  screening:{handled:screening.length,A:screening.filter(x=>x.decision==='A').length,B:screening.filter(x=>x.decision==='B').length,C:screening.filter(x=>x.decision==='C').length},
+  selection:{invites:Object.keys(v4.invitations||{}).length,measured:measurements.filter(m=>m&&m.mbti&&m.belbin&&m.mbti.status==='completed'&&m.belbin.status==='completed').length,records:records.length,offers:records.filter(r=>r&&['sent','accepted','declined','onboarded'].includes(r.offerStatus)).length,onboarded:records.filter(r=>r&&r.offerStatus==='onboarded').length},
+  report:{filled:RECRUIT_RATE_KEYS.filter(k=>String(rates[k]??'').trim()!=='').length,weakest:String(v4.reportAnswers?.weakest||''),actionLength:String(v4.reportAnswers?.action||'').trim().length}
+ };
+}
 const PORT=Number(process.env.PORT||8787),HOST=process.env.HOST||'0.0.0.0';
 const dataDir=process.env.DATA_DIR||path.join(__dirname,'data');fs.mkdirSync(dataDir,{recursive:true});
 const storage=await openDatabase('hotel',path.join(dataDir,'hotel.sqlite'));
@@ -148,7 +163,7 @@ const server=http.createServer(storage.wrap(async(req,res)=>{
      const r=transaction(()=>{const current=demoRow(u);if(b.version!==current.version)throw error(409,'版本已变化，请刷新后评分');const s=JSON.parse(current.state);if(s.taskResults[b.id])return demoSnapshot(u);const p=evaluate(s,b.id);if(!p.checks.every(Boolean))throw error(400,'业务步骤尚未完成，服务器拒绝结算');s.taskResults[b.id]={score:p.score,date:now()};const version=current.version+1,updated=now();sql.prepare('UPDATE teacher_demo SET state=?,version=?,updated=? WHERE teacher_id=?').run(JSON.stringify(s),version,updated,u.id);audit({id,name:'教学演练'},'任务评分',b.id+' / '+p.score+'分（演练判定）');return demoSnapshot(u);});changed(id);return json(res,200,r);
    }
    if(route==='/api/teacher'&&req.method==='GET'){
-     requireTeacher(u);const students=sql.prepare("SELECT id,name,class_id,state,version,updated FROM users WHERE role='student' ORDER BY updated DESC").all().map(r=>{const s=JSON.parse(r.state);upgrade(s);return{id:r.id,name:r.name,classId:r.class_id,version:r.version,updated:r.updated,results:s.taskResults,progress:Object.fromEntries(['task1','task2','task3','task4','task5','task6'].map(id=>[id,evaluate(s,id).checks])),summary:{employees:s.employees.filter(e=>e.status!=='离职').length,hires:s.candidates.filter(c=>c.stage==='已录用').length,performance:Object.keys(s.performance).length},recruit:RecruitScore.summary(s.recruitmentV4),logCount:sql.prepare('SELECT COUNT(*) AS n FROM logs WHERE user_id=?').get(r.id).n};});
+     requireTeacher(u);const students=sql.prepare("SELECT id,name,class_id,state,version,updated FROM users WHERE role='student' ORDER BY updated DESC").all().map(r=>{const s=JSON.parse(r.state);upgrade(s);return{id:r.id,name:r.name,classId:r.class_id,version:r.version,updated:r.updated,results:s.taskResults,progress:Object.fromEntries(['task1','task2','task3','task4','task5','task6'].map(id=>[id,evaluate(s,id).checks])),summary:{employees:s.employees.filter(e=>e.status!=='离职').length,hires:s.candidates.filter(c=>c.stage==='已录用').length,performance:Object.keys(s.performance).length},recruit:RecruitScore.summary(s.recruitmentV4),recruitOps:recruitDetail(s.recruitmentV4),logCount:sql.prepare('SELECT COUNT(*) AS n FROM logs WHERE user_id=?').get(r.id).n};});
      return json(res,200,{students,logs:sql.prepare("SELECT seq AS id,user_id AS student,name,time,action,detail FROM logs WHERE user_id NOT LIKE '__demo_%' ORDER BY seq DESC LIMIT 200").all(),assignments:sql.prepare('SELECT * FROM assignments ORDER BY rowid').all(),revision:sql.prepare("SELECT value FROM metadata WHERE key='revision'").get().value});
    }
    if(route==='/api/teacher/student'&&req.method==='GET'){requireTeacher(u);const st=sql.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(url.searchParams.get('id'));if(!st)throw error(404,'找不到该学生');return json(res,200,{student:snapshot(st).student,logs:sql.prepare('SELECT seq AS id,user_id AS student,name,time,action,detail FROM logs WHERE user_id=? ORDER BY seq DESC').all(st.id)});}
@@ -174,7 +189,7 @@ const server=http.createServer(storage.wrap(async(req,res)=>{
   if(!fs.existsSync(file)||!fs.statSync(file).isFile())throw error(404,'页面不存在');
   res.writeHead(200,{'Content-Type':mime,'Cache-Control':'no-cache'});return fs.createReadStream(file).pipe(res);
  }
- const files={'/teacher':'index.html','/student':'index.html','/demo':'index.html','/demo/':'index.html','/':'index.html','/index.html':'index.html','/app.js':'app.js','/curriculum.js':'curriculum.js','/scenario-ui.js':'scenario-ui.js','/recruit-score.js':'recruit-score.js','/recruit-v4.js':'recruit-v4.js','/recruit-board.js':'recruit-board.js','/online.js':'online.js','/teaching.js':'teaching.js','/classroom.js':'classroom.js','/mobile.js':'mobile.js','/mobile.css':'mobile.css'};
+ const files={'/teacher':'index.html','/student':'index.html','/demo':'index.html','/demo/':'index.html','/':'index.html','/index.html':'index.html','/app.js':'app.js','/curriculum.js':'curriculum.js','/scenario-ui.js':'scenario-ui.js','/recruit-score.js':'recruit-score.js','/recruit-v4.js':'recruit-v4.js','/recruit-board.js':'recruit-board.js','/recruit-overview.js':'recruit-overview.js','/online.js':'online.js','/teaching.js':'teaching.js','/classroom.js':'classroom.js','/mobile.js':'mobile.js','/mobile.css':'mobile.css'};
  if(!files[route])throw error(404,'页面不存在');const filename=path.join(__dirname,'public',files[route]);res.writeHead(200,{'Content-Type':route.endsWith('.js')?'application/javascript; charset=utf-8':route.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-cache'});if(files[route]==='index.html'&&process.env.UNIFIED_ACCOUNTS==='1')return res.end(fs.readFileSync(filename,'utf8').replace('</head>','<script src="/accounts/entry.js"></script></head>'));fs.createReadStream(filename).pipe(res);
  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务器暂时无法处理请求，请保留页面稍后重试'});else res.end();if(!e.status)console.error(e);}
 }));

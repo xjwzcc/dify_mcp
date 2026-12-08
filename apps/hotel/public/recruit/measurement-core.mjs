@@ -55,15 +55,4 @@ export function completeQuestionnaire(s,id,type,answers){
  task.history??=[];if(previous)task.history.push(structuredClone(previous));Object.assign(task,{answers:clean,status:'completed',source:'候选人手工作答',receiptId:null,receivedAt:null,completedAt:new Date().toISOString(),result:type==='mbti'?computeMBTI(clean):computeBelbin(clean)});delete s.measurementDrafts[id+'_'+type];
  audit(s,'完成候选人测评',`${DATA.resumes.find(p=>p.id===id).name} / ${q.name}`);
 }
-export function measurementInput(s){ensureMeasurements(s);return {eligible:DATA.resumes.filter(p=>s.screening[p.id]?.decision==='A').map(p=>p.id),invitations:s.invitations,measurements:s.measurements,notes:s.measurementNotes};}
-export function scoreMeasurements(s){
- ensureMeasurements(s);const ps=DATA.resumes.filter(p=>s.screening[p.id]?.decision==='A'),n=ps.length||1;
- const items=(label,max,count,detail)=>({label,max,score:Math.round(max*count/n),detail});
- const invited=ps.filter(p=>s.invitations[p.id]).length,mbti=ps.filter(p=>s.measurements[p.id]?.mbti?.status==='completed').length,belbin=ps.filter(p=>s.measurements[p.id]?.belbin?.status==='completed').length;
- const completed=p=>s.measurements[p.id]?.mbti?.status==='completed'&&s.measurements[p.id]?.belbin?.status==='completed';
- const noteCount=ps.filter(p=>completed(p)&&String(s.measurementNotes[p.id]?.interpretation||'').trim().length>=20).length;
- const probes=ps.filter(p=>completed(p)&&String(s.measurementNotes[p.id]?.probe||'').trim().length>=15&&/如何|举例|描述|说明|核实|具体|经历|流程|账务|交接|客诉/.test(s.measurementNotes[p.id].probe)).length;
- const limit=ps.filter(p=>completed(p)&&/结合|面试|证据|自述|倾向|不代表|不能|单独|参考|核实/.test(s.measurementNotes[p.id]?.interpretation||'')).length;
- const groups=[['invitation','邀约与分配',20,[items('邀约及双问卷分配',20,invited,`当前A类候选人${ps.length}名，已发送邀约${invited}名。`)]],['completion','问卷完成记录',40,[items('MBTI维度问卷',20,mbti,`${mbti}/${ps.length}名完成。`),items('贝尔宾角色问卷',20,belbin,`${belbin}/${ps.length}名完成。`)]],['interpretation','结果解读',20,[items('完整解读记录',10,noteCount,`${noteCount}份解读不少于20字。`),items('结合证据与边界',10,limit,'解读需区分自述倾向与岗位胜任表现，并结合面试证据核实。')]],['verification','面试核验',20,[items('岗位相关追问',20,probes,`${probes}份问题不少于15字，并要求具体行为或经历证据。`)]]];
- const dims=groups.map(([key,label,max,items])=>({key,label,max,items,score:items.reduce((a,x)=>a+x.score,0)}));return {total:dims.reduce((a,x)=>a+x.score,0),dims,scoredAt:new Date().toISOString(),ruleVersion:'2026-12-07-measurements-v1'};
-}
+export function measurementInput(s){ensureMeasurements(s);return {eligible:DATA.resumes.filter(p=>s.screening[p.id]?.decision==='A').map(p=>p.id),invitations:s.invitations,measurements:s.measurements};}
